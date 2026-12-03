@@ -16,14 +16,14 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.invoiceapp.client"
+      "bundleIdentifier": "com.invoiceappclient"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./src/assets/images/react-logo.png",
         "backgroundColor": "#1c313a"
       },
-      "package": "com.invoiceapp.client"
+      "package": "com.invoiceappclient"
     },
     "extra": {
       "eas": {

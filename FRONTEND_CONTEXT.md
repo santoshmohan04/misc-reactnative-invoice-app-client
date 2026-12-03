@@ -1,317 +1,82 @@
-# FRONTEND_CONTEXT
-
-Last Updated: 2026-05-10
-Workspace: misc-reactnative-invoice-app-client
-
-## Assumptions And Scope
-- This document covers both frontend apps in this repository:
-  - Expo React Native app in the repository root (`App.tsx`, `src/`, `android/`, `ios/`).
-  - Next.js web app in `web-app/`.
-- This is a code-verified snapshot based on the current workspace state.
-
----
-
-# 1. Project Overview
-
-## App Purpose
-InvoiceAppClient is a merchant-facing invoicing client. It supports:
-- Merchant authentication
-- Customer and item management
-- Invoice creation/editing
-- Invoice sending (email/payment flow)
-- Profile management
-
-## Current Development Status
-Mobile (Expo RN):
-- The mobile app is on modern patterns: TypeScript, Redux Toolkit, RTK Query, and react-hook-form + Zod.
-- Screens and forms under `src/pages/` are TypeScript (`*.tsx`).
-- Legacy `src/actions/` and `src/reducers/` folders are no longer present.
-
-Web (Next.js):
-- Next App Router app is active under `web-app/src/app`.
-- Redux Toolkit + RTK Query are in use.
-- Login flow sets auth cookie for middleware-based route protection.
-
-## Platforms Supported
-- Android (`android/`)
-- iOS (`ios/`)
-- Expo Web (`npm run web` at root)
-- Next.js Web (`cd web-app && npm run dev`)
-
----
-
-# 2. Tech Stack
-
-## Mobile App (Root package)
-Core:
-- Expo `~54.0.0`
-- React Native `0.81.5`
-- React `19.1.0`
-- TypeScript `~5.9.2`
-
-State and data:
-- `@reduxjs/toolkit`
-- `react-redux`
-- `redux-persist`
-- RTK Query APIs in `src/store/apis/authApi.ts` and `src/store/apis/dataApi.ts`
-
-Forms and validation:
-- `react-hook-form`
-- `zod` (v4: use `{ error: '...' }` params)
-- `@hookform/resolvers`
-- Schemas live in `src/types/schemas.ts` (login/register) and `src/types/schemas/invoice.schema.ts`; they mirror the backend Joi validations. Imported via the `@app-types/*` alias.
-
-Printing / PDF:
-- `expo-print`, `expo-sharing` (mobile), `html2pdf.js` (web download)
-- `src/utils/invoicePdf.ts` builds the invoice HTML; web print uses a hidden iframe (expo-print on web would print the current screen)
-- `src/features/invoices/hooks/useInvoiceExport.ts` maps a saved invoice to document data
-
-UI and platform:
-- `tamagui`
-- `@react-navigation/*`
-- `react-native-reanimated`
-- `react-native-gesture-handler`
-
-Observability:
-- `@sentry/react-native`
-- Custom logger/performance modules under `src/shared/observability/` and `src/shared/logger/`
-
-## Web App (`web-app/package.json`)
-Core:
-- Next.js `16.2.6`
-- React `19.2.4`
-- TypeScript `^5`
-
-State and data:
-- `@reduxjs/toolkit`
-- `react-redux`
-- RTK Query in `web-app/src/store/apiSlice.ts`
-
-Forms/UI:
-- `react-hook-form`
-- `zod`
-- Tailwind CSS 4
-- `sonner`
-- `lucide-react`
-
-Observability:
-- `@sentry/nextjs`
-
----
-
-# 3. Folder Structure Analysis
-
-## Top-Level Structure (Frontend-Relevant)
-- `App.tsx`, `src/`: mobile frontend code
-- `android/`, `ios/`: native projects
-- `web/`: Expo web entry assets
-- `web-app/`: separate Next.js frontend
-- `packages/`: shared packages (`api-contracts`, `shared-api`, `shared-ui`, `shared-utils`)
-
-## Mobile Source Structure (`src/`)
-- `components/`: reusable UI/navigation components (TypeScript)
-- `pages/`: route-level screens (TypeScript)
-- `store/`: RTK store, typed hooks, slices, APIs
-- `shared/`: forms, observability, errors, logging
-- `features/`: feature-specific modules/utilities/components
-- `utils/`, `types/`, `config/`
+# Frontend Context
 
-## Next App Structure (`web-app/src`)
-- `app/`: App Router routes/layouts
-- `store/`: Redux Toolkit + RTK Query
-- `components/`, `lib/`, `types/`
-- `middleware.ts`: auth route protection
+Last reviewed: 2026-12-03
 
-## Important Clarification
-- Root-level parallel Next artifacts (`middleware.ts`, `apiSlice.ts`, `DashboardLayout.tsx`) are not present at repository root.
-- Current Next middleware/API slice live inside `web-app/src/`.
+This is a code-oriented snapshot of the frontend repository. The concise setup guide is in [README.md](README.md); the system structure and data flows are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
----
+## Applications
 
-# 4. Routing & Navigation
+This repository contains two frontend applications and shared TypeScript packages:
 
-## Mobile Navigation
-- React Navigation with native stack + bottom tabs.
-- Defined in `src/components/Routes.tsx`.
-- Auth gate is route-tree based (`Routes` receives `isLoggedIn` from `src/Main.tsx`).
+| App | Location | Stack | Run locally |
+|---|---|---|---|
+| Mobile app | Repository root (`App.tsx`, `src/`) | Expo SDK 54, React Native 0.81, React 19, TypeScript | `npm run start` |
+| Expo web target | Repository root | React Native Web through Expo | `npm run web` |
+| Web app | `web-app/` | Next.js 16, React 19, TypeScript | `cd web-app && npm run dev` |
 
-## Mobile Route Map
-- Auth stack: `login`, `signup`
-- App stack: `splash`, `home`, `customerForm`, `itemForm`, `invoiceForm`, `profile`
-- Home tabs: `invoices`, `customers`, `items`
+The root app has a separate package manifest and lockfile from `web-app`. They are not managed as npm workspaces.
 
-## Web Navigation
-- Next App Router route groups under `web-app/src/app`.
-- Middleware in `web-app/src/middleware.ts` protects dashboard routes based on `auth_token` cookie.
+## Mobile app
 
----
+### Structure
 
-# 5. State Management Analysis
+- `src/Main.tsx`: app providers, persisted store hydration, and authenticated navigation state.
+- `src/components/Routes.tsx`: React Navigation route trees and tabs.
+- `src/pages/`: login, signup, splash, profile, list, and form screens.
+- `src/store/`: Redux Toolkit slices, typed hooks, and RTK Query APIs.
+- `src/shared/`: forms, error handling, logging, and observability.
+- `src/features/`: feature-specific UI and helpers, including invoice export.
+- `src/types/`: domain/API types and Zod schemas.
+- `src/config/env.ts`: API environment selection.
 
-## Mobile State Architecture
-- Redux Toolkit store in `src/store/index.ts`.
-- Auth slice is persisted via `redux-persist` (`persistReducer` with `key: 'auth'` wrapping the auth reducer, no whitelist) using AsyncStorage, so sessions survive a refresh. `setCredentials` keeps existing tokens when none are supplied.
-- UI slices include `customerUI`, `invoiceUI`, `itemUI`, and `user`.
-- Server state handled by RTK Query (`authApi`, `dataApi`).
+Navigation and form logic use React Navigation, react-hook-form, and Zod. API requests are made through `src/store/apis/authApi.ts` and `dataApi.ts`, with API endpoint definitions and helpers in `packages/`.
 
-## Mobile Form Architecture
-- Forms use `react-hook-form` + Zod.
-- Shared fields are under `src/shared/forms/fields/` (`TextInputField.tsx`, `SelectField.tsx`).
-- Redux-form is not in active use.
+The store persists the auth slice through redux-persist and AsyncStorage (`src/store/index.ts`). A SecureStore adapter exists at `src/config/secureStorage.ts`, but the current store does not use it. Do not describe mobile tokens as securely stored unless that wiring changes.
 
-## Web State Architecture
-- Redux Toolkit auth slice + RTK Query API slice.
-- Login sets Redux credentials and also writes auth cookie (`setAuthCookie`) to align with middleware.
+### API environment
 
-## Observed Risks
-- `src/config/secureStorage.ts` exists but is not wired into the current store persist config.
-- Some duplicated legacy utilities may still exist around the new architecture.
+`EXPO_PUBLIC_API_URL` can override the API URL. Otherwise `EXPO_PUBLIC_ENV` selects `dev`, `staging`, or `prod` in `src/config/env.ts`. The fallback is `dev`: Android uses `http://10.0.2.2:3333` and iOS uses `http://localhost:3333`. Those local addresses are not reachable by Firebase testers' phones. The Firebase workflow supplies `EXPO_PUBLIC_ENV=staging` by default; change the GitHub Actions variable to `prod` or configure the appropriate public API URL if needed.
 
----
+### Package identity and Android distribution
 
-# 6. API Layer Analysis
+The Expo config and Android native app use `com.invoiceappclient` (`app.json`, `android/app/build.gradle`). Android release APKs are distributed through Firebase App Distribution by `.github/workflows/firebase-app-distribution.yml`. The workflow runs on pushes to `master` or manually, builds a universal release APK, and sends it to the configured tester group.
 
-## Mobile API Layer
-- RTK Query endpoints in `src/store/apis/` are active.
-- `authApi` includes token-refresh flow and concurrency control.
-- `dataApi` serves invoices/customers/items queries and mutations.
-- Items and customers: create via `POST /<resource>/create`, update via `PUT /<resource>/:id` (`_id` stripped from the body). Invoices still use `/invoice/edit` (not yet verified against the backend invoice routes).
-- Base URL comes from `EXPO_PUBLIC_API_URL` (`.env`, default `http://localhost:3333`).
-- Sign-up sends `name, email, password, phone, address, base_currency` (+ optional `company`); `confirmPassword` is UI-only.
+Required GitHub Actions settings:
 
-## Web API Layer
-- RTK Query API in `web-app/src/store/apiSlice.ts`.
-- Uses shared contracts from `@contracts` and shared helpers from `@shared-api`.
-- Handles token refresh and retries; emits observability events.
+- Secret `FIREBASE_SERVICE_ACCOUNT`: service account JSON with Firebase App Distribution Admin access.
+- Variable `FIREBASE_APP_ID`: Firebase's Android App ID.
+- Variable `FIREBASE_TESTER_GROUP`: Firebase tester group alias.
+- Optional variable `EXPO_PUBLIC_ENV`: API environment (`dev`, `staging`, or `prod`); workflow default is `staging`.
 
-## Endpoint/Contract Direction
-- The codebase is aligned toward shared API contracts via monorepo packages.
-- Keep all new endpoint work centralized through the shared contract package to avoid divergence.
+The current Android release configuration signs with the checked-in debug keystore for internal testing. Increase `versionCode` in `android/app/build.gradle` for successive tester updates. App Tester is the tester-facing installer; the CI workflow only builds and uploads the APK.
 
----
+`app.json` and `eas.json` still contain placeholder EAS project and Apple account values. The Firebase Android workflow does not use those placeholders, but EAS cloud builds/submission need real project/account configuration first.
 
-# 7. Authentication & Security
+### PDF export
 
-## Mobile
-- Session gate derives from authenticated Redux state (`useIsAuthenticated` in `src/Main.tsx`).
-- Sentry user context is set/cleared on auth state changes.
+Invoice PDF markup is prepared in `src/utils/invoicePdf.ts`. Export behavior is coordinated in `src/features/invoices/hooks/useInvoiceExport.ts`. Native uses `expo-print` and `expo-sharing`; web uses browser printing and `html2pdf.js`.
 
-## Web
-- Login stores token in Redux and cookie.
-- Middleware redirects:
-  - Protected routes -> `/login` if no token cookie
-  - Auth routes -> `/dashboard` if token cookie exists
+## Next.js web app
 
-## Security Notes
-- Base URL defaults still include non-TLS local URLs in development paths.
-- Production deployment should enforce HTTPS-only API origins and secure cookie flags.
+- Routes and layouts are under `web-app/src/app/` (App Router).
+- Redux and RTK Query live in `web-app/src/store/`.
+- `web-app/src/middleware.ts` checks the `auth_token` cookie for protected routes.
+- `web-app/src/lib/auth-cookie.ts` manages the browser auth cookie.
+- The web app has its own dependencies and API layer; it shares selected contracts and helpers from `packages/`.
 
----
+The web store also persists auth data in browser `localStorage`. Treat this separately from mobile persistence when changing authentication behavior.
 
-# 8. Web Compatibility Analysis
+## Shared packages
 
-## Expo Web
-- Supported via root `npm run web`.
-- Mobile code has platform-aware compatibility abstractions.
+- `packages/api-contracts`: endpoint constants and shared API types.
+- `packages/shared-api`: API response, token, retry, and refresh helpers.
+- `packages/shared-utils`: shared utilities such as error mapping and environment validation.
+- `packages/shared-ui`: shared UI package scaffold; verify actual adoption before assuming either app consumes it.
 
-## Next.js Web
-- Buildable app structure present and root page (`web-app/src/app/page.tsx`) is syntactically valid.
-- Middleware behavior is active (not permissive pass-through).
+## Commands and validation
 
-## Strategic Note
-- Two web frontends still exist (Expo web and Next app). Product ownership boundaries should stay explicit to reduce drift.
+Root scripts: `npm run start`, `npm run android`, `npm run ios`, `npm run web`, and `npm run typecheck`. The root package does not currently define a test or lint script.
 
----
+Web scripts, run from `web-app/`: `npm run dev`, `npm run build`, `npm run start`, and `npm run lint`.
 
-# 9. Performance Notes
-
-## Current Positive Changes
-- Splash has retry/degraded startup behavior instead of hard app exit.
-- RTK Query improves request lifecycle handling and reduces manual async boilerplate.
-- Render/navigation performance logging exists in mobile app.
-
-## Ongoing Opportunities
-- Increase memoization/selective rendering in list-heavy screens.
-- Consider further reduction of heavyweight dependencies if startup/bundle metrics require it.
-- Add CI-level performance checks for both mobile and web-app.
-
----
-
-# 10. UI/UX Notes
-
-## Current State
-- Mobile has consistent app-style layout with reusable headers/list components.
-- Web app has functional auth/dashboard shell with Tailwind-based styling.
-
-## Improvement Areas
-- Strengthen empty/loading/error consistency across all web modules.
-- Continue evolving shared design primitives/tokens across mobile and web-app where practical.
-
----
-
-# 11. Build & Deployment Snapshot
-
-## Root (Expo)
-- Scripts include `start`, `android`, `ios`, `web`, `typecheck`.
-- EAS config exists in `eas.json`.
-
-## Web App
-- Scripts include `dev`, `build`, `start`, `lint`.
-
-## Release Hardening Reminder
-- Validate Android/iOS signing and production environment configuration before release.
-
----
-
-# 12. Logging, Monitoring, Observability
-
-## Mobile
-- Sentry integrated (`@sentry/react-native`).
-- Error boundary and global toast host present.
-- Custom logging/performance utilities are wired in app bootstrap.
-
-## Web
-- Sentry package present (`@sentry/nextjs`).
-- API slice emits latency/error observability events.
-
----
-
-# 13. Technical Debt (Current)
-
-High-signal debt items:
-- Dual web strategy (Expo web + Next app) increases maintenance overhead.
-- Ensure unused/legacy files and dependencies are periodically cleaned.
-- Confirm all auth persistence/storage paths are intentional and documented.
-
----
-
-# 14. Recommended Next Steps
-
-1. Keep documentation synchronized with code owners after major frontend changes.
-2. Add CI gates for root and `web-app` (`typecheck`, `lint`, and build checks).
-3. Decide explicit ownership boundaries for Expo web vs Next.js web.
-4. Document production auth/session policy (cookies, refresh, token invalidation).
-
----
-
-## Appendix A: High-Signal File References
-- Mobile app bootstrap: `App.tsx`, `src/Main.tsx`
-- Mobile navigation: `src/components/Routes.tsx`
-- Mobile store: `src/store/index.ts`
-- Mobile APIs: `src/store/apis/authApi.ts`, `src/store/apis/dataApi.ts`
-- Splash behavior: `src/pages/Splash.tsx`
-- Shared forms: `src/shared/forms/fields/`
-- Mobile observability: `src/shared/observability/`, `src/shared/errors/`, `src/shared/logger/`
-
-- Web root/layout: `web-app/src/app/layout.tsx`, `web-app/src/app/page.tsx`
-- Web auth routes: `web-app/src/app/(auth)/login/page.tsx`, `web-app/src/app/(auth)/signup/page.tsx`
-- Web middleware: `web-app/src/middleware.ts`
-- Web store/API: `web-app/src/store/authSlice.ts`, `web-app/src/store/apiSlice.ts`
-
----
-
-## Appendix B: Verification Notes
-- `src/pages/authentication/` contains `Login.tsx` and `SignUp.tsx`.
-- `src/pages/form-pages/` contains TypeScript forms (`CustomerForm.tsx`, `ItemForm.tsx`, `InvoiceForm.tsx`).
-- `src/reducers/` is not present in the current repository layout.
-- `web-app/src/app/page.tsx` is valid and performs auth-based redirect logic.
+Keep this snapshot aligned with the manifests and source. For behavior and security changes, inspect the actual store/API implementation rather than relying on this file as a specification.
