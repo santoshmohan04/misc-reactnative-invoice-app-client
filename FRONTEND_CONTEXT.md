@@ -39,7 +39,7 @@ The store persists the auth slice through redux-persist and AsyncStorage (`src/s
 
 ### Package identity and Android distribution
 
-The Expo config and Android native app use `com.invoiceappclient` (`app.json`, `android/app/build.gradle`). Android release APKs are distributed through Firebase App Distribution by `.github/workflows/firebase-app-distribution.yml`. The workflow runs on pushes to `master` or manually, builds a universal release APK, and sends it to the configured tester group.
+The Expo config and Android native app use `com.invoiceappclient` (`app.json`, `android/app/build.gradle`). Android release APKs are distributed through Firebase App Distribution by `.github/workflows/firebase-app-distribution.yml`. The workflow runs on pushes to `master` or manually, regenerates Android with Expo Prebuild, builds one release APK, and sends it to the configured tester group.
 
 Required GitHub Actions settings:
 
@@ -48,7 +48,7 @@ Required GitHub Actions settings:
 - Variable `FIREBASE_TESTER_GROUP`: Firebase tester group alias.
 - Optional variable `EXPO_PUBLIC_ENV`: API environment (`dev`, `staging`, or `prod`); workflow default is `staging`.
 
-The current Android release configuration signs with the checked-in debug keystore for internal testing. Increase `versionCode` in `android/app/build.gradle` for successive tester updates. App Tester is the tester-facing installer; the CI workflow only builds and uploads the APK.
+The current Android release configuration uses the debug signing configuration for internal testing. Increase `expo.android.versionCode` in `app.json` for successive tester updates. App Tester is the tester-facing installer; the CI workflow only builds and uploads the APK.
 
 `app.json` and `eas.json` still contain placeholder EAS project and Apple account values. The Firebase Android workflow does not use those placeholders, but EAS cloud builds/submission need real project/account configuration first.
 

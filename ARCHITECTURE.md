@@ -58,9 +58,9 @@ Do not assume the web app and mobile app share authentication storage or request
 
 ## Android tester distribution
 
-The Android application ID is `com.invoiceappclient`, configured in `app.json` and `android/app/build.gradle`. `.github/workflows/firebase-app-distribution.yml` builds `assembleRelease` on pushes to `master` and on manual dispatch, then uploads the universal APK to Firebase App Distribution. The workflow uses a Firebase service account secret plus the app ID and tester group variables. `android/app/build.gradle` currently signs this release build with the debug keystore for internal testing.
+The Android application ID is `com.invoiceappclient`, configured in `app.json` and `android/app/build.gradle`. `.github/workflows/firebase-app-distribution.yml` runs on pushes to `master` and on manual dispatch. It regenerates Android using Expo Prebuild, runs `assembleRelease`, then uploads the single APK to Firebase App Distribution. The workflow uses a Firebase service account secret plus the app ID and tester group variables. The generated release build uses the debug signing configuration for internal testing.
 
-Firebase App Distribution delivers builds to invited testers; it is not the automated test runner. Android `versionCode` is currently set to `1` and should be increased for tester builds that need to update an already-installed version.
+Firebase App Distribution delivers builds to invited testers; it is not the automated test runner. Android `versionCode` is currently `1` in `app.json` and should be increased for tester builds that need to update an already-installed version.
 
 ## Validation entry points
 

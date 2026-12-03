@@ -27,10 +27,15 @@ jobs:
 
       - run: npm ci
 
+      - name: Generate Android project from Expo config
+        env:
+          EXPO_NO_GIT_STATUS: "1"
+        run: npx expo prebuild --platform android --clean --no-install
+
       - name: Build Android APK
         env:
           EXPO_PUBLIC_ENV: ${{ vars.EXPO_PUBLIC_ENV || 'staging' }}
-        run: cd android && ./gradlew assembleRelease
+        run: cd android && bash ./gradlew assembleRelease
 
       - name: Authenticate Firebase CLI
         env:
@@ -45,7 +50,7 @@ jobs:
           FIREBASE_TESTER_GROUP: ${{ vars.FIREBASE_TESTER_GROUP }}
         run: |
           npx --yes firebase-tools@latest appdistribution:distribute \
-            android/app/build/outputs/apk/release/app-universal-release.apk \
+            android/app/build/outputs/apk/release/app-release.apk \
             --app "$FIREBASE_APP_ID" \
             --groups "$FIREBASE_TESTER_GROUP" \
             --release-notes "Build from GitHub Actions run $GITHUB_RUN_NUMBER"

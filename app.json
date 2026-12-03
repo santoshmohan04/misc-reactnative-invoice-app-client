@@ -19,6 +19,7 @@
       "bundleIdentifier": "com.invoiceappclient"
     },
     "android": {
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./src/assets/images/react-logo.png",
         "backgroundColor": "#1c313a"
