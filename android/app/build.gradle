@@ -29,7 +29,7 @@ android {
         abi {
             reset()
             enable true
-            universalApk false  // If true, also generate a universal APK
+            universalApk true
             include "armeabi-v7a", "x86", "arm64-v8a", "x86_64"
         }
     }
