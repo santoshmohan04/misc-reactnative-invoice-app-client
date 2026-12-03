@@ -30,11 +30,13 @@ jobs:
       - name: Generate Android project from Expo config
         env:
           EXPO_NO_GIT_STATUS: "1"
+          SENTRY_DISABLE_AUTO_UPLOAD: "true"
         run: npx expo prebuild --platform android --clean --no-install
 
       - name: Build Android APK
         env:
           EXPO_PUBLIC_ENV: ${{ vars.EXPO_PUBLIC_ENV || 'staging' }}
+          SENTRY_DISABLE_AUTO_UPLOAD: "true"
         run: cd android && bash ./gradlew assembleRelease
 
       - name: Authenticate Firebase CLI
