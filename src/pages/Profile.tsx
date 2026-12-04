@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect } from 'react';
-import { Alert, ScrollView, StyleSheet, View, Text, Platform } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View, Text } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { Controller } from 'react-hook-form';
 import { Button, Text as TText } from 'tamagui';
@@ -77,16 +77,10 @@ const Profile: React.FC = () => {
       }
     };
 
-    if (Platform.OS === 'web') {
-      if (window.confirm('Are you sure you want to logout?')) {
-        performLogout();
-      }
-    } else {
-      Alert.alert('Logout', 'Are you sure?', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Logout', style: 'destructive', onPress: performLogout },
-      ]);
-    }
+    Alert.alert('Logout', 'Are you sure?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Logout', style: 'destructive', onPress: performLogout },
+    ]);
   }, [logoutUser]);
 
   return (
@@ -182,7 +176,6 @@ const styles = StyleSheet.create({
   picker: {
     minHeight: 40,
     paddingHorizontal: 8,
-    ...(Platform.OS === 'web' ? ({ borderWidth: 0, outlineStyle: 'none', backgroundColor: 'transparent' } as object) : {}),
   },
   primaryButton: {
     marginTop: 12,

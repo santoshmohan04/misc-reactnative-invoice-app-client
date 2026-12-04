@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { View, TextInput, Text, StyleSheet, Platform } from 'react-native';
+import { View, TextInput, Text, StyleSheet } from 'react-native';
 import { Controller, useWatch } from 'react-hook-form';
 import { Picker } from '@react-native-picker/picker';
 
@@ -104,9 +104,6 @@ const styles = StyleSheet.create({
   },
   picker: {
     minHeight: 40,
-    ...(Platform.OS === 'web'
-      ? ({ borderWidth: 0, outlineStyle: 'none', backgroundColor: 'transparent', paddingHorizontal: 8, color: '#0f172a' } as any)
-      : {}),
   },
   invalid: { borderColor: '#f32013' },
   error: { color: '#f32013', fontSize: 12, marginTop: 4 },

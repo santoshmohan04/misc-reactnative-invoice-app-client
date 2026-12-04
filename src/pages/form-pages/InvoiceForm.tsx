@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Alert, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { Button, Text as TText } from 'tamagui';
 import { useForm, useFieldArray, Controller, useWatch } from 'react-hook-form';
@@ -262,15 +262,6 @@ const InvoiceForm: React.FC = () => {
       if (!formState.isDirty) return;
       e.preventDefault();
 
-      if (Platform.OS === 'web' && typeof globalThis.confirm === 'function') {
-        const shouldDiscard = globalThis.confirm('You have unsaved changes. Discard them?');
-        if (shouldDiscard) {
-          allowExitRef.current = true;
-          navigation.dispatch(e.data.action);
-        }
-        return;
-      }
-
       Alert.alert('Unsaved changes', 'You have unsaved changes. Discard them?', [
         { text: 'Cancel', style: 'cancel', onPress: () => {} },
         {
@@ -426,9 +417,7 @@ const styles = StyleSheet.create({
   },
   picker: {
     minHeight: 40,
-    ...(Platform.OS === 'web'
-      ? ({ borderWidth: 0, outlineStyle: 'none', backgroundColor: 'transparent', paddingHorizontal: 8, color: '#0f172a' } as any)
-      : {}),
+    paddingHorizontal: 8,
   },
   exportRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
   exportButton: { flex: 1 },

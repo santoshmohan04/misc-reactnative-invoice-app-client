@@ -2,13 +2,20 @@ import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import { API_ENDPOINTS } from '@shared-contracts';
 import { RefreshMutex, extractAccessToken, unwrapSuccessPayload } from '@shared-api';
 import { getApiUrl } from '@config/env';
-import { setCredentials, updateTokens, logout } from '../slices/authSlice';
+import { setCredentials, setUser, updateTokens, logout } from '../slices/authSlice';
 import type { RootState } from '../index';
+import type { User } from '../../types';
 import { instrumentApiError, instrumentApiSuccess } from '../../shared/observability/apiInstrumentation';
 import { withLatencyMetric } from '../../shared/observability/performance';
 
 // Single shared mutex prevents concurrent token refresh calls
 const refreshMutex = new RefreshMutex();
+
+const isUser = (value: unknown): value is User => {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return typeof candidate.email === 'string' && typeof candidate.name === 'string';
+};
 
 /**
  * Custom base query that adds auth header and handles automatic token refresh on 401.
@@ -162,15 +169,13 @@ export const authApi = createApi({
         try {
           const { data } = await queryFulfilled;
           const payload = unwrapSuccessPayload(data);
-          if (payload?.user) {
+          const updatedUser =
+            payload && typeof payload === 'object' && 'user' in payload
+              ? payload.user
+              : undefined;
+          if (isUser(updatedUser)) {
             // Update Redux auth state with new user data from server
-            dispatch(
-              setCredentials({
-                user: payload.user,
-                access_token: undefined,
-                refresh_token: undefined,
-              }),
-            );
+            dispatch(setUser(updatedUser));
           }
           instrumentApiSuccess('update_user');
         } catch (error) {
