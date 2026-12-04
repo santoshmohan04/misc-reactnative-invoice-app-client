@@ -1,6 +1,8 @@
 export const unwrapSuccessPayload = <T>(responseBody: T): unknown => {
-  if (responseBody && typeof responseBody === 'object' && 'data' in (responseBody as Record<string, unknown>)) {
-    return ((responseBody as unknown) as { data: unknown }).data;
+  if (responseBody && typeof responseBody === 'object') {
+    const envelope = responseBody as Record<string, unknown>;
+    if ('data' in envelope) return envelope.data;
+    if ('responseBody' in envelope) return envelope.responseBody;
   }
   return responseBody;
 };

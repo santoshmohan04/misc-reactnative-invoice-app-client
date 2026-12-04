@@ -58,15 +58,14 @@ export const dataApi = createApi({
     }),
 
     /** Create (no _id) or update (with _id) an invoice via POST /invoice/edit */
-    upsertInvoice: builder.mutation<unknown, { body: UpsertInvoiceRequest; idempotencyKey: string }>({
-      query: ({ body, idempotencyKey }) => ({
+    upsertInvoice: builder.mutation<unknown, { body: UpsertInvoiceRequest }>({
+      query: ({ body }) => ({
         url: API_ENDPOINTS.invoice.edit,
         method: 'POST',
         body,
-        headers: { 'idempotency-key': idempotencyKey },
       }),
       transformResponse: (response: unknown) => unwrapSuccessPayload(response),
-      // Invoice number and record identity are assigned by the server.
+      // Preserve the legacy server response contract until its replacement ships.
       async onQueryStarted(arg, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;

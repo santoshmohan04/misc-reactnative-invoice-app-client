@@ -39,7 +39,7 @@ const generateLegacyInvoiceNumber = (): string => {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `INV-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
 };
-const newIdempotencyKey = () => `invoice-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const newDraftId = () => `draft-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const messageFromError = (error: unknown): string | undefined => {
   if (!error || typeof error !== 'object' || !('data' in error)) return undefined;
   const data = error.data;
@@ -108,7 +108,7 @@ const InvoiceForm: React.FC = () => {
 
   const { fields, append, remove } = useFieldArray({ control, name: 'items' });
   const [upsertInvoice, { isLoading }] = useUpsertInvoiceMutation();
-  const idempotencyKey = useRef(newIdempotencyKey());
+  const draftId = useRef(newDraftId());
 
   const customerOptions = useMemo(
     () =>
@@ -147,7 +147,7 @@ const InvoiceForm: React.FC = () => {
     saveTimeout.current = setTimeout(async () => {
       try {
         if (!hydratedDraft.current) return;
-        await AsyncStorage.setItem(draftKey, JSON.stringify({ version: DRAFT_VERSION, values: watchAll, idempotencyKey: idempotencyKey.current }));
+        await AsyncStorage.setItem(draftKey, JSON.stringify({ version: DRAFT_VERSION, draftId: draftId.current, values: watchAll }));
       } catch (e) {
         // ignore
       }
@@ -169,7 +169,7 @@ const InvoiceForm: React.FC = () => {
           if (parsed?.version === DRAFT_VERSION && parsed.values) {
             Alert.alert('Draft found', 'Restore your saved invoice draft?', [
               { text: 'Discard', style: 'destructive', onPress: () => { if (saveTimeout.current) clearTimeout(saveTimeout.current); void AsyncStorage.removeItem(draftKey); hydratedDraft.current = true; } },
-              { text: 'Restore', onPress: () => { reset(parsed.values); idempotencyKey.current = parsed.idempotencyKey ?? idempotencyKey.current; hydratedDraft.current = true; } },
+              { text: 'Restore', onPress: () => { reset(parsed.values); draftId.current = parsed.draftId ?? draftId.current; hydratedDraft.current = true; } },
             ]);
           } else {
             await AsyncStorage.removeItem(draftKey);
@@ -271,9 +271,9 @@ const InvoiceForm: React.FC = () => {
       await AsyncStorage.setItem(draftKey, JSON.stringify({
         version: DRAFT_VERSION,
         values,
-        idempotencyKey: idempotencyKey.current,
+        draftId: draftId.current,
       }));
-      await upsertInvoice({ body: payload, idempotencyKey: idempotencyKey.current }).unwrap();
+      await upsertInvoice({ body: payload }).unwrap();
       await AsyncStorage.removeItem(draftKey);
       // Bypass dirty-state guard after a successful save.
       allowExitRef.current = true;

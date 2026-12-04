@@ -48,8 +48,12 @@ const baseQueryWithReauth = async (args: string | FetchArgs, api: BaseQueryApi, 
   );
 
   if (result.error && 'status' in result.error && result.error.status === 401) {
-    // Use mutex to prevent concurrent refresh races
-    const newTokens = await refreshMutex.run(async () => {
+    const currentToken = (api.getState() as RootState).auth.token;
+    // A concurrent request may already have refreshed this token. Retry with
+    // the current access token before attempting another rotation.
+    const newTokens = currentToken && currentToken !== token
+      ? { token: currentToken, refreshToken: null }
+      : await refreshMutex.run(async () => {
       const refreshState = api.getState() as RootState;
       const refreshResult = await withLatencyMetric('auth:refresh_token', () =>
         baseQuery(
@@ -90,7 +94,7 @@ const baseQueryWithReauth = async (args: string | FetchArgs, api: BaseQueryApi, 
         api.dispatch(logout());
       }
       return null;
-    });
+      });
 
     if (newTokens?.token) {
       headers.set('authorization', `Bearer ${newTokens.token}`);
