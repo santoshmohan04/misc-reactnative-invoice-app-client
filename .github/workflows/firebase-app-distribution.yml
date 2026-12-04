@@ -8,9 +8,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-distribution-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   distribute:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -23,7 +28,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-          cache: gradle
 
       - run: npm ci
 
@@ -33,11 +37,23 @@ jobs:
           SENTRY_DISABLE_AUTO_UPLOAD: "true"
         run: npx expo prebuild --platform android --clean --no-install
 
+      # Must run after prebuild so the Gradle cache key can hash the generated wrapper/build files
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/master' }}
+
       - name: Build Android APK
+        working-directory: android
         env:
           EXPO_PUBLIC_ENV: ${{ vars.EXPO_PUBLIC_ENV || 'staging' }}
           SENTRY_DISABLE_AUTO_UPLOAD: "true"
-        run: cd android && bash ./gradlew assembleRelease
+        run: ./gradlew assembleRelease --no-daemon --parallel --build-cache -PreactNativeArchitectures=arm64-v8a -Dorg.gradle.jvmargs=-Xmx4g
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 7
 
       - name: Authenticate Firebase CLI
         env:
@@ -50,9 +66,14 @@ jobs:
         env:
           FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
           FIREBASE_TESTER_GROUP: ${{ vars.FIREBASE_TESTER_GROUP }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || 'manual run' }}
         run: |
-          npx --yes firebase-tools@latest appdistribution:distribute \
+          npx --yes firebase-tools@13 appdistribution:distribute \
             android/app/build/outputs/apk/release/app-release.apk \
             --app "$FIREBASE_APP_ID" \
             --groups "$FIREBASE_TESTER_GROUP" \
-            --release-notes "Build from GitHub Actions run $GITHUB_RUN_NUMBER"
+            --release-notes "Build #$GITHUB_RUN_NUMBER (${GITHUB_SHA::7}): $COMMIT_MESSAGE"
+
+      - name: Remove Firebase credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase-service-account.json"
