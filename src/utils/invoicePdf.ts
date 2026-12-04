@@ -1,5 +1,6 @@
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import { formatMoney } from './money';
 
 export type InvoiceDocumentData = {
   number: string;
@@ -24,11 +25,12 @@ const escapeHtml = (value: unknown): string =>
 
 const formatDate = (value?: string | Date): string => {
   if (!value) return '';
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const d = value instanceof Date ? value : new Date(value);
   return Number.isNaN(d.getTime()) ? String(value) : d.toISOString().split('T')[0];
 };
 
-const money = (currency: string, value: number): string => `${escapeHtml(currency)}${Number(value || 0).toFixed(2)}`;
+const money = (currency: string, value: number): string => escapeHtml(formatMoney(value, currency));
 
 const partyBlock = (title: string, p: InvoiceDocumentData['customer']): string => `
   <div class="party">

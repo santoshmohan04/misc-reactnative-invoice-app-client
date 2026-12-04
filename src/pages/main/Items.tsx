@@ -6,18 +6,18 @@ import EmptyListPlaceHolder from '../../components/EmptyListPlaceHolder';
 import Loader from '../../components/Loader';
 import PageHeader from '../../components/MainPageHeader';
 import { Actions } from '../../utils/NavigationService';
-import { getCurrency } from '../../utils/currencies.utils';
-import { formatCurrency } from '../../utils/redux.form.utils';
+import { formatMoney } from '../../utils/money';
 import { useGetItemsQuery } from '../../store/apis/dataApi';
 import { useAuthUser } from '../../store/hooks';
 import type { Item } from '../../types';
+import RequestErrorState from '../../components/RequestErrorState';
 
 type ItemRecord = Item & { price?: number; description?: string };
 
 const Items: React.FC = () => {
   const user = useAuthUser();
-  const currency = getCurrency(user?.base_currency);
-  const { data: itemsData = [], isLoading, refetch } = useGetItemsQuery();
+  const currency = user?.base_currency ?? 'USD';
+  const { data: itemsData = [], isLoading, isFetching, isError, refetch } = useGetItemsQuery();
 
   const itemsList = itemsData as ItemRecord[];
 
@@ -27,20 +27,20 @@ const Items: React.FC = () => {
       <PageHeader title="Items" />
       <View style={styles.content}>
         <FlatList
-          ListEmptyComponent={
+          ListEmptyComponent={isError ? <RequestErrorState onRetry={() => { void refetch(); }} /> : (
             <EmptyListPlaceHolder
               type="item"
               message="No items found.\nPress the plus button to add new items."
             />
-          }
+          )}
           data={itemsList}
           onRefresh={refetch}
-          refreshing={isLoading}
+          refreshing={isFetching}
           renderItem={({ item }) => (
             <ListView
               title={item.name}
               subtitle={item.description}
-              right={formatCurrency(item.price, currency)}
+              right={formatMoney(item.price, currency)}
               handleClickEvent={() => Actions.itemForm({ item })}
             />
           )}

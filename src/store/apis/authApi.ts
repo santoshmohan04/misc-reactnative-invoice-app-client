@@ -1,10 +1,12 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+import type { BaseQueryApi, FetchArgs } from '@reduxjs/toolkit/query';
 import { API_ENDPOINTS } from '@shared-contracts';
-import { RefreshMutex, extractAccessToken, unwrapSuccessPayload } from '@shared-api';
+import { RefreshMutex, extractAccessToken, extractRefreshToken, unwrapSuccessPayload } from '@shared-api';
 import { getApiUrl } from '@config/env';
 import { setCredentials, setUser, updateTokens, logout } from '../slices/authSlice';
 import type { RootState } from '../index';
 import type { User } from '../../types';
+import type { LoginRequest, RegisterRequest, UpdateUserRequest } from '../../types/api';
 import { instrumentApiError, instrumentApiSuccess } from '../../shared/observability/apiInstrumentation';
 import { withLatencyMetric } from '../../shared/observability/performance';
 
@@ -17,29 +19,35 @@ const isUser = (value: unknown): value is User => {
   return typeof candidate.email === 'string' && typeof candidate.name === 'string';
 };
 
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+  value !== null && typeof value === 'object' ? value as Record<string, unknown> : null;
+
 /**
  * Custom base query that adds auth header and handles automatic token refresh on 401.
  */
-const baseQueryWithReauth = async (args: any, api: any, extraOptions: any) => {
+const baseQueryWithReauth = async (args: string | FetchArgs, api: BaseQueryApi, extraOptions: {}) => {
   const state = api.getState() as RootState;
   const token = state.auth.token;
-
-  if (typeof args === 'string') {
-    args = { url: args };
-  }
-  if (!args.headers) {
-    args.headers = {};
+  const request: FetchArgs = typeof args === 'string' ? { url: args } : { ...args };
+  const headers = new Headers();
+  if (request.headers instanceof Headers) {
+    request.headers.forEach((value, key) => headers.set(key, value));
+  } else if (Array.isArray(request.headers)) {
+    request.headers.forEach(([key, value]) => headers.set(key, value));
+  } else if (request.headers) {
+    Object.entries(request.headers).forEach(([key, value]) => { if (value !== undefined) headers.set(key, value); });
   }
   if (token) {
-    args.headers.authorization = `Bearer ${token}`;
+    headers.set('authorization', `Bearer ${token}`);
   }
+  request.headers = headers;
 
   const baseQuery = fetchBaseQuery({ baseUrl: getApiUrl() });
-  let result = await withLatencyMetric(`auth:${typeof args.url === 'string' ? args.url : 'request'}`, () =>
-    baseQuery(args, api, extraOptions),
+  let result = await withLatencyMetric(`auth:${request.url}`, () =>
+    baseQuery(request, api, extraOptions),
   );
 
-  if (result.error && (result.error as any).status === 401) {
+  if (result.error && 'status' in result.error && result.error.status === 401) {
     // Use mutex to prevent concurrent refresh races
     const newTokens = await refreshMutex.run(async () => {
       const refreshState = api.getState() as RootState;
@@ -58,13 +66,13 @@ const baseQueryWithReauth = async (args: any, api: any, extraOptions: any) => {
       if (refreshResult.data) {
         const payload = unwrapSuccessPayload(refreshResult.data);
         const newAccessToken = extractAccessToken(undefined, payload);
-        const newRefreshToken = (payload as any)?.refreshToken ?? null;
+        const newRefreshToken = extractRefreshToken(undefined, payload);
 
         if (newAccessToken) {
           api.dispatch(
             updateTokens({
               access_token: newAccessToken,
-              refresh_token: newRefreshToken,
+              refresh_token: newRefreshToken ?? undefined,
             }),
           );
           instrumentApiSuccess('auth_refresh_success');
@@ -73,14 +81,22 @@ const baseQueryWithReauth = async (args: any, api: any, extraOptions: any) => {
       }
 
       instrumentApiError('auth_refresh_failure', refreshResult.error ?? new Error('Token refresh failed'));
-      api.dispatch(logout());
+      // A transport/server outage is not proof that a refresh token is revoked.
+      // Keep the persisted session available for cached/offline startup and retry later.
+      const refreshStatus = refreshResult.error && 'status' in refreshResult.error
+        ? refreshResult.error.status
+        : undefined;
+      if (refreshStatus === 401 || refreshStatus === 403 || (refreshResult.data && !extractAccessToken(undefined, refreshResult.data))) {
+        api.dispatch(logout());
+      }
       return null;
     });
 
     if (newTokens?.token) {
-      args.headers.authorization = `Bearer ${newTokens.token}`;
-      result = await withLatencyMetric(`auth:retry:${typeof args.url === 'string' ? args.url : 'request'}`, () =>
-        baseQuery(args, api, extraOptions),
+      headers.set('authorization', `Bearer ${newTokens.token}`);
+      request.headers = headers;
+      result = await withLatencyMetric(`auth:retry:${request.url}`, () =>
+        baseQuery(request, api, extraOptions),
       );
     }
   }
@@ -93,7 +109,7 @@ export const authApi = createApi({
   baseQuery: baseQueryWithReauth,
   tagTypes: ['User'],
   endpoints: (builder) => ({
-    login: builder.mutation<any, { email: string; password: string }>({
+    login: builder.mutation<unknown, LoginRequest>({
       query: (credentials) => ({
         url: API_ENDPOINTS.user.login,
         method: 'POST',
@@ -104,11 +120,13 @@ export const authApi = createApi({
           const { data } = await queryFulfilled;
           const payload = unwrapSuccessPayload(data);
           const accessToken = extractAccessToken(undefined, payload);
+          const user = asRecord(payload)?.user;
+          if (!isUser(user) || !accessToken) throw new Error('Login response is missing required session data');
           dispatch(
             setCredentials({
-              user: (payload as any)?.user,
-              access_token: accessToken ?? undefined,
-              refresh_token: (payload as any)?.refreshToken ?? undefined,
+              user,
+              access_token: accessToken,
+              refresh_token: extractRefreshToken(undefined, payload) ?? undefined,
             }),
           );
           instrumentApiSuccess('login');
@@ -121,15 +139,7 @@ export const authApi = createApi({
       },
     }),
 
-    register: builder.mutation<any, {
-      email: string;
-      password: string;
-      name: string;
-      phone: string;
-      address: string;
-      base_currency: string;
-      company?: string;
-    }>({
+    register: builder.mutation<unknown, RegisterRequest & { phone: string; address: string; base_currency: string; company?: string }>({
       query: (credentials) => ({
         url: API_ENDPOINTS.user.register,
         method: 'POST',
@@ -140,11 +150,13 @@ export const authApi = createApi({
           const { data } = await queryFulfilled;
           const payload = unwrapSuccessPayload(data);
           const accessToken = extractAccessToken(undefined, payload);
+          const user = asRecord(payload)?.user;
+          if (!isUser(user) || !accessToken) throw new Error('Registration response is missing required session data');
           dispatch(
             setCredentials({
-              user: (payload as any)?.user,
-              access_token: accessToken ?? undefined,
-              refresh_token: (payload as any)?.refreshToken ?? undefined,
+              user,
+              access_token: accessToken,
+              refresh_token: extractRefreshToken(undefined, payload) ?? undefined,
             }),
           );
           instrumentApiSuccess('register');
@@ -154,12 +166,12 @@ export const authApi = createApi({
       },
     }),
 
-    getCurrentUser: builder.query<any, void>({
+    getCurrentUser: builder.query<unknown, void>({
       query: () => API_ENDPOINTS.user.profile,
       providesTags: ['User'],
     }),
 
-    updateUser: builder.mutation<any, any>({
+    updateUser: builder.mutation<unknown, UpdateUserRequest>({
       query: (body) => ({
         url: API_ENDPOINTS.user.edit,
         method: 'POST',
@@ -185,7 +197,7 @@ export const authApi = createApi({
       invalidatesTags: ['User'],
     }),
 
-    logoutUser: builder.mutation<any, void>({
+    logoutUser: builder.mutation<unknown, void>({
       query: () => ({
         url: API_ENDPOINTS.user.logout,
         method: 'DELETE',

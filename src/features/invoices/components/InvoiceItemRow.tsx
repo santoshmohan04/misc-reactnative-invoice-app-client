@@ -9,10 +9,11 @@ type Props = {
   name: string; // e.g. `items`
   itemOptions: Array<{ label: string; value: string; price: number }>;
   onSelectItem: (index: number, itemId: string) => void;
+  formatMoney: (value: number) => string;
   onRemove?: () => void;
 };
 
-function InvoiceItemRowInner({ control, index, name, itemOptions, onSelectItem }: Props) {
+function InvoiceItemRowInner({ control, index, name, itemOptions, onSelectItem, formatMoney }: Props) {
   const prefix = `${name}.${index}`;
   const quantity = Number(useWatch({ control, name: `${prefix}.quantity` }) ?? 0);
   const price = Number(useWatch({ control, name: `${prefix}.price` }) ?? 0);
@@ -75,7 +76,7 @@ function InvoiceItemRowInner({ control, index, name, itemOptions, onSelectItem }
       <View style={styles.colSmall}>
         <Text style={styles.label}>Subtotal</Text>
         <View style={styles.subtotalWrap}>
-          <Text style={styles.subtotalText}>{lineSubtotal.toFixed(2)}</Text>
+          <Text style={styles.subtotalText}>{formatMoney(lineSubtotal)}</Text>
         </View>
       </View>
     </View>

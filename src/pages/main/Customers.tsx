@@ -5,40 +5,42 @@ import ListView from '../../components/ListView';
 import EmptyListPlaceHolder from '../../components/EmptyListPlaceHolder';
 import PageHeader from '../../components/MainPageHeader';
 import { Actions } from '../../utils/NavigationService';
-import { getCurrency } from '../../utils/currencies.utils';
-import { formatCurrency } from '../../utils/redux.form.utils';
+import { formatMoney } from '../../utils/money';
 import { useGetCustomersQuery } from '../../store/apis/dataApi';
 import { useAuthUser } from '../../store/hooks';
 import type { Customer } from '../../types';
+import RequestErrorState from '../../components/RequestErrorState';
+import Loader from '../../components/Loader';
 
 type CustomerRecord = Customer & { total?: number; number_invoices?: number };
 
 const Customers: React.FC = () => {
   const user = useAuthUser();
-  const currency = getCurrency(user?.base_currency);
-  const { data: customersData = [], isLoading, refetch } = useGetCustomersQuery();
+  const currency = user?.base_currency ?? 'USD';
+  const { data: customersData = [], isLoading, isFetching, isError, refetch } = useGetCustomersQuery();
 
   const customersList = customersData as CustomerRecord[];
 
   return (
     <View style={styles.container}>
+      {isLoading && <Loader />}
       <PageHeader title="Customers" />
       <View style={styles.content}>
         <FlatList
-          ListEmptyComponent={
+          ListEmptyComponent={isError ? <RequestErrorState onRetry={() => { void refetch(); }} /> : (
             <EmptyListPlaceHolder
-              type="item"
+              type="customer"
               message="No customers found. Press the plus button to add new customers."
             />
-          }
+          )}
           data={customersList}
           onRefresh={refetch}
-          refreshing={isLoading}
+          refreshing={isFetching}
           renderItem={({ item: customer }) => (
             <ListView
               title={customer.name}
               subtitle={`${customer.number_invoices || 0} invoices`}
-              right={formatCurrency(customer.total, currency)}
+              right={formatMoney(customer.total, currency)}
               handleClickEvent={() => Actions.customerForm({ customer })}
             />
           )}

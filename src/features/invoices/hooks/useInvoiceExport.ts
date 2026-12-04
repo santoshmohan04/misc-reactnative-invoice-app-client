@@ -2,7 +2,6 @@ import { useCallback } from 'react';
 import { Alert } from 'react-native';
 import { useGetCustomersQuery, useGetItemsQuery } from '@store/apis/dataApi';
 import { useAuthUser } from '@store/hooks';
-import { getCurrency } from '../../../utils/currencies.utils';
 import { downloadInvoicePdf, printInvoice, type InvoiceDocumentData } from '../../../utils/invoicePdf';
 
 const idOf = (v: any): string => (v && typeof v === 'object' ? String(v._id ?? v.id ?? '') : String(v ?? ''));
@@ -36,7 +35,7 @@ export const useInvoiceExport = () => {
         number: String(invoice.number ?? ''),
         issued: invoice.issued,
         due: invoice.due,
-        currency: getCurrency(user?.base_currency) ?? '',
+        currency: user?.base_currency ?? 'USD',
         merchant: { name: user?.company || user?.name, email: user?.email, phone: user?.phone, address: user?.address },
         customer: { name: customer.name, email: customer.email, phone: customer.phone, address: customer.address },
         lines,

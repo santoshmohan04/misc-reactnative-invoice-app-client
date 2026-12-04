@@ -100,11 +100,12 @@ export interface UpdateCustomerRequest extends CreateCustomerRequest {
 
 export interface UpsertCustomerRequest {
   name: string;
-  email: string;
+  email?: string;
   company?: string;
   phone?: string;
   mobile?: string;
   addresses?: string[];
+  address?: string;
   _id?: string;
 }
 
@@ -148,12 +149,11 @@ export interface GetInvoicesResponse {
 }
 
 export interface CreateInvoiceRequest {
-  number: string;
   customer: string;
-  issued: number;
-  due: number;
+  issued: string;
+  due: string;
   items: Array<{
-    description: string;
+    item: string;
     quantity: number;
     price: number;
     discount?: number;
@@ -166,12 +166,12 @@ export interface UpdateInvoiceRequest extends CreateInvoiceRequest {
 }
 
 export interface UpsertInvoiceRequest {
-  number: string;
+  number?: string;
   customer: string;
-  issued: number;
-  due: number;
+  issued: string;
+  due: string;
   items: Array<{
-    description: string;
+    item: string;
     quantity: number;
     price: number;
     discount?: number;
