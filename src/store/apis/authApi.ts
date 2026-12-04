@@ -197,10 +197,11 @@ export const authApi = createApi({
       invalidatesTags: ['User'],
     }),
 
-    logoutUser: builder.mutation<unknown, void>({
-      query: () => ({
+    logoutUser: builder.mutation<unknown, string | null>({
+      query: (refreshToken) => ({
         url: API_ENDPOINTS.user.logout,
         method: 'DELETE',
+        body: { refresh_token: refreshToken },
       }),
       onQueryStarted: async (_, { dispatch, queryFulfilled }) => {
         try {

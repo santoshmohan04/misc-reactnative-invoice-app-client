@@ -39,8 +39,7 @@ export const invoiceSchema = z
     customer: z
       .string({ error: 'Please select a customer' })
       .regex(OBJECT_ID, 'Please select a customer'),
-    // New invoices receive their number from the API after creation.
-    number: z.string().optional(),
+    number: z.string().trim().min(8, 'Invoice number must be at least 8 characters'),
     issued: dateField('Issued date'),
     due: dateField('Due date'),
     notes: z.string().optional(),
@@ -50,9 +49,6 @@ export const invoiceSchema = z
     total: z.number().min(0).optional(),
   })
   .superRefine((data, ctx) => {
-    if (data._id && (!data.number || data.number.trim().length < 8)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['number'], message: 'Invoice number is required' });
-    }
     const dateOnly = (value: string | Date) => value instanceof Date
       ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
       : value.slice(0, 10);

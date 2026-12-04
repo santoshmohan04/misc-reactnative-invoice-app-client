@@ -32,6 +32,13 @@ const FIELD_STYLE = {
 type FormValues = Invoice & { issued: string | Date; due: string | Date };
 const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
 
+// Legacy backend contract still requires a client-provided number. Replace
+// this only when the backend publishes and deploys server-side allocation.
+const generateLegacyInvoiceNumber = (): string => {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `INV-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+};
 const newIdempotencyKey = () => `invoice-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const messageFromError = (error: unknown): string | undefined => {
   if (!error || typeof error !== 'object' || !('data' in error)) return undefined;
@@ -50,6 +57,7 @@ const InvoiceForm: React.FC = () => {
   const routeParams = (route.params as { invoice?: Invoice } | undefined) ?? {};
   const invoice = routeParams.invoice as Invoice | undefined;
   const isEditMode = Boolean(invoice?._id);
+  const legacyNumber = useMemo(generateLegacyInvoiceNumber, []);
   const authUser = useAuthUser();
   const accountId = authUser?._id ?? authUser?.id ?? 'unknown';
   const currency = authUser?.base_currency ?? 'USD';
@@ -74,7 +82,7 @@ const InvoiceForm: React.FC = () => {
     _id: invoice?._id,
     customer:
       (typeof invoice?.customer === 'string' ? invoice.customer : (invoice?.customer as { _id?: string } | undefined)?._id) ?? '',
-    number: invoice?.number ?? '',
+    number: invoice?.number ?? legacyNumber,
     issued: invoice?.issued ? formatDate(invoice.issued) : formatDate(new Date()),
     due: invoice?.due ? formatDate(invoice.due) : formatDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)),
     notes: invoice?.notes ?? '',
@@ -90,7 +98,7 @@ const InvoiceForm: React.FC = () => {
         price: Number(it.price ?? (it.subtotal ?? 0)),
         discount: Number(it.discount ?? 0),
       })) ?? [{ item: '', quantity: 1, price: 0, discount: 0 }],
-  }), [invoice]);
+  }), [invoice, legacyNumber]);
 
   const { control, handleSubmit, watch, reset, setValue, formState } = useForm<FormValues>({
     resolver: zodResolver(invoiceSchema),
@@ -235,8 +243,7 @@ const InvoiceForm: React.FC = () => {
         return {
           item: itemId,
           quantity,
-          price: roundMoney(price),
-          discount: Number(it.discount ?? 0),
+          subtotal: roundMoney(quantity * price),
         };
       })
       .filter((it) => OBJECT_ID_REGEX.test(it.item) && it.quantity > 0);
@@ -248,12 +255,16 @@ const InvoiceForm: React.FC = () => {
 
     const payload = {
       ...(values._id ? { _id: values._id } : {}),
-      ...(values._id && values.number ? { number: values.number } : {}),
+      number: values.number,
       customer: customerId,
       issued: normalizeDate(values.issued),
       due: normalizeDate(values.due),
-      notes: values.notes,
       items: normalizedItems,
+      subtotal: roundMoney(computeTotals.subtotal),
+      discount: roundMoney(computeTotals.discount),
+      total: roundMoney(computeTotals.total),
+      payment: null,
+      notes: values.notes,
     };
 
     try {
@@ -305,13 +316,13 @@ const InvoiceForm: React.FC = () => {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.card}>
           <Text style={styles.label}>Invoice Number</Text>
-          {isEditMode ? <Controller
+          <Controller
             control={control}
             name="number"
             render={({ field: { value } }) => (
               <TextInput style={[FIELD_STYLE, styles.readOnly]} value={value} editable={false} selectTextOnFocus={false} />
             )}
-          /> : <Text style={styles.readOnlyNumber}>Assigned when invoice is saved</Text>}
+          />
           <FieldError message={formState.errors.number?.message} />
         </View>
 

@@ -69,7 +69,7 @@ const Profile: React.FC = () => {
   const onLogout = useCallback(() => {
     const performLogout = async () => {
       try {
-        await logoutUser().unwrap();
+        await logoutUser(auth.refreshToken).unwrap();
       } catch (err) {
         // Local logout is already handled by authApi's onQueryStarted catch block.
         // We suppress the UI alert here so the user isn't trapped if the network is down.
@@ -81,7 +81,7 @@ const Profile: React.FC = () => {
       { text: 'Cancel', style: 'cancel' },
       { text: 'Logout', style: 'destructive', onPress: performLogout },
     ]);
-  }, [logoutUser]);
+  }, [auth.refreshToken, logoutUser]);
 
   return (
     <View style={styles.container}>

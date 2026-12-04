@@ -149,15 +149,19 @@ export interface GetInvoicesResponse {
 }
 
 export interface CreateInvoiceRequest {
+  number: string;
   customer: string;
   issued: string;
   due: string;
   items: Array<{
     item: string;
     quantity: number;
-    price: number;
-    discount?: number;
+    subtotal: number;
   }>;
+  subtotal: number;
+  discount: number;
+  total: number;
+  payment: null;
   notes?: string;
 }
 
@@ -166,16 +170,19 @@ export interface UpdateInvoiceRequest extends CreateInvoiceRequest {
 }
 
 export interface UpsertInvoiceRequest {
-  number?: string;
+  number: string;
   customer: string;
   issued: string;
   due: string;
   items: Array<{
     item: string;
     quantity: number;
-    price: number;
-    discount?: number;
+    subtotal: number;
   }>;
+  subtotal: number;
+  discount: number;
+  total: number;
+  payment: null;
   notes?: string;
   _id?: string;
 }
