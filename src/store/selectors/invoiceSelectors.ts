@@ -15,9 +15,10 @@ const selectDataApiState = (state: RootState) => state.dataApi;
 export const selectInvoicesQuery = createSelector(
   [selectDataApiState],
   (dataApi) => {
-    const queryState = (dataApi as any).queries?.['getInvoices(undefined)'];
+    const queryState = Object.values((dataApi as any).queries ?? {})
+      .find((query: any) => query?.endpointName === 'getInvoices') as any;
     return {
-      data: queryState?.data ?? [],
+      data: queryState?.data?.invoices ?? [],
       isLoading: queryState?.status === 'pending',
       isError: queryState?.status === 'rejected',
       error: queryState?.error,
@@ -89,7 +90,7 @@ export const selectFilteredInvoices = createSelector(
         case 'dueDate':
           return Number(b.due_date ?? 0) - Number(a.due_date ?? 0);
         case 'total':
-          return (b.total ?? 0) - (a.total ?? 0);
+          return Number(b.total ?? 0) - Number(a.total ?? 0);
         case 'created':
         default:
           return Number(b.created_at ?? 0) - Number(a.created_at ?? 0);
@@ -121,5 +122,5 @@ export const selectInvoiceCount = createSelector(
  */
 export const selectTotalInvoicesAmount = createSelector(
   [selectAllInvoices],
-  (invoices) => invoices.reduce((sum: number, inv: Invoice) => sum + (inv.total ?? 0), 0),
+  (invoices) => invoices.reduce((sum: number, inv: Invoice) => sum + Number(inv.total ?? 0), 0),
 );

@@ -45,7 +45,8 @@ export interface Customer {
 export interface Item {
   _id?: string;
   name: string;
-  price?: number;
+  price?: number | string;
+  taxRateBps?: number;
   description?: string;
   createdAt?: number;
   updatedAt?: number;
@@ -57,9 +58,10 @@ export interface Item {
 export interface InvoiceItem {
   description: string;
   quantity: number;
-  price: number;
+  price: number | string;
   discount?: number;
-  subtotal?: number;
+  subtotal?: number | string;
+  item?: string | { _id?: string; name?: string };
 }
 
 export interface Invoice {
@@ -70,11 +72,15 @@ export interface Invoice {
   issued: string | number; // ISO date or Unix timestamp
   due: string | number; // ISO date or Unix timestamp
   items?: InvoiceItem[];
-  subtotal?: number;
-  discount?: number;
-  tax?: number;
-  total?: number;
-  status?: 'draft' | 'sent' | 'paid' | 'cancelled';
+  subtotal?: number | string;
+  discount?: number | string;
+  tax?: number | string;
+  total?: number | string;
+  currency?: string;
+  currencyPrecision?: number;
+  status?: 'draft' | 'issued' | 'paid' | 'void' | 'archived' | 'sent' | 'cancelled';
+  issuedSnapshot?: unknown;
+  snapshot?: unknown;
   notes?: string;
   createdAt?: number;
   updatedAt?: number;

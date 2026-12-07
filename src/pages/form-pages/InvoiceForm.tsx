@@ -32,13 +32,7 @@ const FIELD_STYLE = {
 type FormValues = Invoice & { issued: string | Date; due: string | Date };
 const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
 
-// Legacy backend contract still requires a client-provided number. Replace
-// this only when the backend publishes and deploys server-side allocation.
-const generateLegacyInvoiceNumber = (): string => {
-  const now = new Date();
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `INV-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-};
+const generateOperationKey = () => `invoice-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`;
 const newDraftId = () => `draft-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const messageFromError = (error: unknown): string | undefined => {
   if (!error || typeof error !== 'object' || !('data' in error)) return undefined;
@@ -57,7 +51,8 @@ const InvoiceForm: React.FC = () => {
   const routeParams = (route.params as { invoice?: Invoice } | undefined) ?? {};
   const invoice = routeParams.invoice as Invoice | undefined;
   const isEditMode = Boolean(invoice?._id);
-  const legacyNumber = useMemo(generateLegacyInvoiceNumber, []);
+  const invoiceStatus = (invoice as (Invoice & { status?: string }) | undefined)?.status;
+  const isEditable = !invoice || !invoiceStatus || invoiceStatus === 'draft';
   const authUser = useAuthUser();
   const accountId = authUser?._id ?? authUser?.id ?? 'unknown';
   const currency = authUser?.base_currency ?? 'USD';
@@ -82,7 +77,7 @@ const InvoiceForm: React.FC = () => {
     _id: invoice?._id,
     customer:
       (typeof invoice?.customer === 'string' ? invoice.customer : (invoice?.customer as { _id?: string } | undefined)?._id) ?? '',
-    number: invoice?.number ?? legacyNumber,
+    number: invoice?.number ?? 'Assigned when saved',
     issued: invoice?.issued ? formatDate(invoice.issued) : formatDate(new Date()),
     due: invoice?.due ? formatDate(invoice.due) : formatDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)),
     notes: invoice?.notes ?? '',
@@ -98,7 +93,7 @@ const InvoiceForm: React.FC = () => {
         price: Number(it.price ?? (it.subtotal ?? 0)),
         discount: Number(it.discount ?? 0),
       })) ?? [{ item: '', quantity: 1, price: 0, discount: 0 }],
-  }), [invoice, legacyNumber]);
+  }), [invoice]);
 
   const { control, handleSubmit, watch, reset, setValue, formState } = useForm<FormValues>({
     resolver: zodResolver(invoiceSchema),
@@ -239,12 +234,7 @@ const InvoiceForm: React.FC = () => {
       .map((it) => {
         const itemId = getItemId(it.item);
         const quantity = Number(it.quantity ?? 0);
-        const price = Number(it.price ?? 0);
-        return {
-          item: itemId,
-          quantity,
-          subtotal: roundMoney(quantity * price),
-        };
+        return { item: itemId, quantity };
       })
       .filter((it) => OBJECT_ID_REGEX.test(it.item) && it.quantity > 0);
 
@@ -255,35 +245,45 @@ const InvoiceForm: React.FC = () => {
 
     const payload = {
       ...(values._id ? { _id: values._id } : {}),
-      number: values.number,
       customer: customerId,
       issued: normalizeDate(values.issued),
       due: normalizeDate(values.due),
       items: normalizedItems,
-      subtotal: roundMoney(computeTotals.subtotal),
-      discount: roundMoney(computeTotals.discount),
-      total: roundMoney(computeTotals.total),
-      payment: null,
+      discount: String(roundMoney(computeTotals.discount)),
       notes: values.notes,
     };
 
     try {
+      const requestText = JSON.stringify(payload);
+      const keyStorage = `${draftKey}:create-operation`;
+      const prior = await AsyncStorage.getItem(keyStorage);
+      let operation = prior ? JSON.parse(prior) as { requestText?: string; key?: string } : {};
+      if (operation.requestText !== requestText || !operation.key) {
+        operation = { requestText, key: generateOperationKey() };
+        await AsyncStorage.setItem(keyStorage, JSON.stringify(operation));
+      }
       await AsyncStorage.setItem(draftKey, JSON.stringify({
         version: DRAFT_VERSION,
         values,
         draftId: draftId.current,
       }));
-      await upsertInvoice({ body: payload }).unwrap();
+      const response = await upsertInvoice({ body: payload, idempotencyKey: operation.key! }).unwrap() as any;
+      const savedInvoice = response?.invoice ?? response?.data?.invoice ?? response?.data ?? response;
+      if (savedInvoice?._id && !values._id) {
+        // Preserve server identity for subsequent edits/retries.
+        await AsyncStorage.setItem(`${draftKey}:server-id`, String(savedInvoice._id));
+      }
       await AsyncStorage.removeItem(draftKey);
+      await AsyncStorage.removeItem(keyStorage);
       // Bypass dirty-state guard after a successful save.
       allowExitRef.current = true;
       reset(values);
-      Alert.alert('Success', 'Invoice saved successfully');
+      Alert.alert('Success', savedInvoice?.number ? `Invoice ${savedInvoice.number} saved successfully` : 'Invoice saved successfully');
       navigation.dispatch(CommonActions.goBack());
     } catch (err: unknown) {
       Alert.alert('Error', messageFromError(err) ?? 'Failed to save invoice');
     }
-  }, [computeTotals.discount, computeTotals.subtotal, computeTotals.total, draftKey, navigation, roundMoney, upsertInvoice]);
+  }, [computeTotals.discount, draftKey, navigation, roundMoney, upsertInvoice]);
 
   // dirty guard
   useEffect(() => {
@@ -425,8 +425,8 @@ const InvoiceForm: React.FC = () => {
       </ScrollView>
 
       <View style={styles.footer}>
-        <Button onPress={handleSubmit(onSubmit)} disabled={isLoading} style={styles.saveButton}>
-          <TText style={styles.saveButtonText}>Save Invoice</TText>
+        <Button onPress={handleSubmit(onSubmit)} disabled={isLoading || !isEditable} style={styles.saveButton}>
+          <TText style={styles.saveButtonText}>{isEditable ? 'Save Invoice' : 'Issued invoices cannot be edited'}</TText>
         </Button>
       </View>
     </View>

@@ -51,18 +51,22 @@ export const dataApi = createApi({
 
     // ── INVOICE ──────────────────────────────────────────────────────────────
 
-    getInvoices: builder.query<Invoice[], void>({
-      query: () => API_ENDPOINTS.invoice.all,
-      transformResponse: (response: unknown) => listFrom<Invoice>(response, 'invoices'),
+    getInvoices: builder.query<{ invoices: Invoice[]; pagination?: { limit: number; skip: number; total: number; hasMore: boolean } }, { limit?: number; skip?: number; search?: string; status?: string; startDate?: string; endDate?: string; sortBy?: string; sortOrder?: 'asc' | 'desc' } | void>({
+      query: (params) => ({ url: API_ENDPOINTS.invoice.all, params: params ?? { limit: 100, skip: 0 } }),
+      transformResponse: (response: unknown) => {
+        const payload = objectValue(unwrapSuccessPayload(response));
+        return { invoices: listFrom<Invoice>(response, 'invoices'), pagination: objectValue(payload?.pagination) as { limit: number; skip: number; total: number; hasMore: boolean } | undefined };
+      },
       providesTags: [{ type: 'Invoice', id: 'LIST' }],
     }),
 
-    /** Create (no _id) or update (with _id) an invoice via POST /invoice/edit */
-    upsertInvoice: builder.mutation<unknown, { body: UpsertInvoiceRequest }>({
-      query: ({ body }) => ({
-        url: API_ENDPOINTS.invoice.edit,
-        method: 'POST',
-        body,
+    /** Create and update use server-authoritative invoice routes. */
+    upsertInvoice: builder.mutation<unknown, { body: Omit<UpsertInvoiceRequest, 'number' | 'payment' | 'subtotal' | 'total' | 'discount'> & { discount?: string | number }; idempotencyKey: string }>({
+      query: ({ body, idempotencyKey }) => ({
+        url: body._id ? API_ENDPOINTS.invoice.detail(body._id) : API_ENDPOINTS.invoice.create,
+        method: body._id ? 'PUT' : 'POST',
+        headers: body._id ? undefined : { 'Idempotency-Key': idempotencyKey },
+        body: Object.fromEntries(Object.entries(body).filter(([key]) => key !== '_id')),
       }),
       transformResponse: (response: unknown) => unwrapSuccessPayload(response),
       // Preserve the legacy server response contract until its replacement ships.
@@ -80,13 +84,26 @@ export const dataApi = createApi({
     }),
 
     /** Send invoice by email (POST /invoice/send) */
-    sendInvoice: builder.mutation<unknown, { invoiceId: string }>({
-      query: (body) => ({
+    sendInvoice: builder.mutation<unknown, { invoiceId: string; idempotencyKey: string }>({
+      query: ({ invoiceId, idempotencyKey }) => ({
         url: API_ENDPOINTS.invoice.send,
         method: 'POST',
-        body,
+        headers: { 'Idempotency-Key': idempotencyKey },
+        body: { invoiceId },
       }),
       transformResponse: (response: unknown) => unwrapSuccessPayload(response),
+    }),
+
+    getInvoice: builder.query<Invoice, string>({
+      query: (invoiceId) => API_ENDPOINTS.invoice.detail(invoiceId),
+      transformResponse: (response: unknown) => (objectValue(unwrapSuccessPayload(response))?.invoice ?? unwrapSuccessPayload(response)) as Invoice,
+      providesTags: (_result, _error, id) => [{ type: 'Invoice', id }],
+    }),
+    getInvoiceDelivery: builder.query<unknown, string>({ query: (id) => API_ENDPOINTS.invoice.delivery(id) }),
+    updateInvoiceStatus: builder.mutation<unknown, { invoiceId: string; status: 'void' | 'archived'; reason?: string }>({
+      query: ({ invoiceId, ...body }) => ({ url: API_ENDPOINTS.invoice.status(invoiceId), method: 'PATCH', body }),
+      transformResponse: (response: unknown) => unwrapSuccessPayload(response),
+      invalidatesTags: (_result, _error, { invoiceId }) => [{ type: 'Invoice', id: invoiceId }, { type: 'Invoice', id: 'LIST' }],
     }),
 
     // ── CUSTOMER ─────────────────────────────────────────────────────────────
@@ -145,6 +162,9 @@ export const dataApi = createApi({
 
 export const {
   useGetInvoicesQuery,
+  useGetInvoiceQuery,
+  useGetInvoiceDeliveryQuery,
+  useUpdateInvoiceStatusMutation,
   useUpsertInvoiceMutation,
   useSendInvoiceMutation,
   useGetCustomersQuery,

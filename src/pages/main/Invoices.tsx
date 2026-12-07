@@ -22,10 +22,10 @@ const Invoices: React.FC = () => {
   const currency = user?.base_currency ?? 'USD';
   const { print, downloadPdf } = useInvoiceExport();
 
-  const { data: invoicesData = [], isLoading, isFetching, isError, refetch } = useGetInvoicesQuery();
+  const { data: invoicePage, isLoading, isFetching, isError, refetch } = useGetInvoicesQuery({ limit: 100, skip: 0, sortBy: 'createdAt', sortOrder: 'desc' });
   const { data: customersData = [] } = useGetCustomersQuery();
 
-  const invoicesList = invoicesData as InvoiceRecord[];
+  const invoicesList = (invoicePage?.invoices ?? []) as InvoiceRecord[];
   const customersList = customersData as CustomerRecord[];
 
   const addNewInvoice = (): void => Actions.invoiceForm({ invoice: null });
@@ -47,9 +47,9 @@ const Invoices: React.FC = () => {
           refreshing={isFetching}
           renderItem={({ item: invoice }) => (
             <ListView
-              title={(customersList.find((c) => c._id === invoice.customer) || {}).name}
+              title={((typeof invoice.customer === 'object' ? invoice.customer : customersList.find((c) => c._id === invoice.customer)) || {}).name}
               subtitle={invoice.number}
-              right={formatMoney(invoice.total, currency)}
+              right={formatMoney(invoice.total, invoice.currency ?? currency)}
               rightSub={moment(invoice.issued).format('DD/MM/YYYY')}
               handleClickEvent={() => Actions.invoiceForm({ invoice })}
               actions={[
