@@ -1,6 +1,6 @@
-import { Platform } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import { formatMoney } from './money';
 
 export type InvoiceDocumentData = {
   number: string;
@@ -25,11 +25,12 @@ const escapeHtml = (value: unknown): string =>
 
 const formatDate = (value?: string | Date): string => {
   if (!value) return '';
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const d = value instanceof Date ? value : new Date(value);
   return Number.isNaN(d.getTime()) ? String(value) : d.toISOString().split('T')[0];
 };
 
-const money = (currency: string, value: number): string => `${escapeHtml(currency)}${Number(value || 0).toFixed(2)}`;
+const money = (currency: string, value: number): string => escapeHtml(formatMoney(value, currency));
 
 const partyBlock = (title: string, p: InvoiceDocumentData['customer']): string => `
   <div class="party">
@@ -98,49 +99,11 @@ const fileName = (number: string): string => `invoice-${number.replace(/[^\w-]+/
 export const printInvoice = async (data: InvoiceDocumentData): Promise<void> => {
   const html = buildInvoiceHtml(data);
 
-  if (Platform.OS === 'web') {
-    // expo-print on web prints the current page, so render the invoice in a hidden iframe.
-    const iframe = document.createElement('iframe');
-    iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
-    document.body.appendChild(iframe);
-    const doc = iframe.contentWindow?.document;
-    if (!doc || !iframe.contentWindow) {
-      iframe.remove();
-      throw new Error('Print frame unavailable');
-    }
-    doc.open();
-    doc.write(html);
-    doc.close();
-    const win = iframe.contentWindow;
-    win.onafterprint = () => iframe.remove();
-    setTimeout(() => {
-      win.focus();
-      win.print();
-    }, 300);
-    return;
-  }
-
   await Print.printAsync({ html });
 };
 
 export const downloadInvoicePdf = async (data: InvoiceDocumentData): Promise<void> => {
   const html = buildInvoiceHtml(data);
-
-  if (Platform.OS === 'web') {
-    const { default: html2pdf } = await import('html2pdf.js');
-    const container = document.createElement('div');
-    container.innerHTML = html;
-    await html2pdf()
-      .set({
-        filename: fileName(data.number),
-        margin: 10,
-        html2canvas: { scale: 2 },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-      })
-      .from(container)
-      .save();
-    return;
-  }
 
   const { uri } = await Print.printToFileAsync({ html });
   if (await Sharing.isAvailableAsync()) {

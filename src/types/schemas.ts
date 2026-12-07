@@ -10,7 +10,8 @@ export const loginSchema = z.object({
     .trim()
     .min(1, 'Email is required')
     .email('Invalid email format'),
-  password: z.string().trim().min(1, 'Password is required'),
+  // Credentials are opaque: never trim or otherwise transform a password.
+  password: z.string().min(1, 'Password is required'),
 });
 
 export type LoginFormData = z.infer<typeof loginSchema>;
@@ -31,7 +32,6 @@ export const registerSchema = z.object({
     .email('Invalid email format'),
   password: z
     .string()
-    .trim()
     .min(1, 'Password is required')
     .min(8, 'Password must be at least 8 characters'),
   confirmPassword: z.string().min(1, 'Password confirmation is required'),
@@ -104,27 +104,3 @@ export const itemSchema = z.object({
 });
 
 export type ItemFormData = z.infer<typeof itemSchema>;
-
-/**
- * Invoice form schemas
- */
-
-export const invoiceSchema = z.object({
-  customer_id: z.string().min(1, 'Customer is required'),
-  amount: z
-    .number()
-    .positive('Amount must be greater than 0'),
-  status: z.enum(['draft', 'sent', 'paid', 'cancelled']),
-  issued: z.string().min(1, 'Issue date is required'),
-  items: z.array(z.object({
-    item_id: z.string(),
-    quantity: z.number().positive(),
-    unit_price: z.number().positive(),
-  })).optional(),
-  notes: z
-    .string()
-    .optional()
-    .or(z.literal('')),
-});
-
-export type InvoiceFormData = z.infer<typeof invoiceSchema>;

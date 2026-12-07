@@ -1,115 +1,82 @@
-# invoice-app-client
+# InvoiceAppClient mobile app
 
-InvoiceAppClient is a frontend application for small-business merchants to manage invoices, customers, and items.
+Expo / React Native app for Android and iOS to manage merchant profiles, customers, items, and invoices.
 
-This repository currently contains:
-- A mobile app built with Expo + React Native (root project)
-- A separate Next.js web app in `web-app/`
+## Stack
 
-## Features
-- Merchant authentication (login/sign-up)
-- Customer and item management
-- Invoice create/edit flows with line items and an auto-generated invoice number (`INV-YYYYMMDD-HHmmss`)
-- Print and Download PDF for invoices (list rows and saved-invoice form) on web and mobile
-- Invoice send flow (email/payment integration)
-- Profile management
-- Form validation in the UI aligned with the backend Joi rules (login, sign-up, item, customer, invoice)
-
-## Tech Stack (Mobile)
-- Expo 54
-- React Native 0.81
-- React 19
-- TypeScript 5.9
-- `expo-print`, `expo-sharing` (mobile print / PDF share) and `html2pdf.js` (web PDF download)
+- Expo SDK 54, React Native 0.81, React 19, TypeScript 5.9
 - Redux Toolkit + RTK Query
-- react-hook-form + Zod
-- Tamagui
-- redux-persist
-- Sentry
+- React Hook Form + Zod
+- Expo Print, Expo Sharing, AsyncStorage, and Sentry
 
-## Quick Start (Mobile App)
+## Run locally
 
-Prerequisites:
-- Node.js (LTS)
-- npm
-- Expo-compatible Android/iOS simulator or device
+Prerequisites: Node.js LTS, npm, and an Android/iOS simulator or device.
 
-Configure the backend URL in `.env` (the backend runs on port 3333):
-```
+Set the API endpoint in `.env`:
+
+```env
 EXPO_PUBLIC_API_URL=http://localhost:3333
 ```
-Use your machine's LAN IP for a physical phone, or `http://10.0.2.2:3333` for the Android emulator.
 
-Install and run:
+For a physical device, use the computer's LAN IP. Android emulator can use `http://10.0.2.2:3333`.
+
 ```bash
-npm install
+npm ci
 npm run start
 ```
 
-After changing `.env`, `tsconfig.json` path aliases or `app.json`, restart with a clean cache: `npx expo start --web -c`.
-The `@app-types/*` alias is used for `src/types/*` (`@types/*` is reserved by TypeScript).
+Commands:
 
-Useful scripts:
-- `npm run android` - open Expo on Android
-- `npm run ios` - open Expo on iOS
-- `npm run web` - run Expo web build
-- `npm run typecheck` - run TypeScript checks
+- `npm run android` — open Android.
+- `npm run ios` — open iOS.
+- `npm run typecheck` — run TypeScript checks.
 
-## Quick Start (Next.js Web App)
+## Structure
+
+- `src/` — screens, components, features, state, shared logic, and configuration.
+- `packages/api-contracts` — API endpoint constants and DTOs.
+- `packages/shared-api` — shared response/token/retry helpers.
+- `android/`, `ios/` — native platform projects.
+- `.github/workflows/firebase-app-distribution.yml` — Android tester distribution.
+
+The backend is maintained separately: https://github.com/jKh98/invoice-app-backend
+
+## Android tester distribution
+
+The workflow builds an APK and uploads it to Firebase App Distribution on pushes to `master` or manual dispatch. Configure these GitHub Actions values:
+
+- Secret `FIREBASE_SERVICE_ACCOUNT` — service-account JSON with Firebase App Distribution access.
+- Variable `FIREBASE_APP_ID` — Firebase Android App ID.
+- Variable `FIREBASE_TESTER_GROUP` — tester group alias.
+- Optional variable `EXPO_PUBLIC_ENV` — `dev`, `staging`, or `prod`; defaults to `staging`.
+
+The workflow distributes builds; it does not run automated tests. Increase `expo.android.versionCode` in `app.json` before sending updates to existing testers. The current internal release uses debug signing. EAS configuration contains placeholders and is not ready for cloud builds/submission.
+
+## Build an Android release locally
+
+Install JDK 17 and Android Studio. From **SDK Manager**, install Android SDK Platform 36, Android SDK Build-Tools 36.0.0, and NDK 27.1.12297006. Gradle reads the SDK path from `ANDROID_HOME`, `ANDROID_SDK_ROOT`, or `android/local.properties`.
+
+If Android Studio uses its default SDK location, configure it for the current Git Bash session:
 
 ```bash
-cd web-app
-npm install
-npm run dev
+export ANDROID_HOME="$(cygpath -u "$LOCALAPPDATA")/Android/Sdk"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
 ```
 
-Other web scripts:
-- `npm run build`
-- `npm run start`
-- `npm run lint`
+Check that the path exists and contains `platforms/android-36`:
 
-## Android testing with Firebase App Distribution
+```bash
+test -d "$ANDROID_HOME/platforms/android-36" && echo "Android SDK found"
+```
 
-The Android app uses package name `com.invoiceappclient`. The GitHub Actions workflow at `.github/workflows/firebase-app-distribution.yml` builds a release APK and distributes it to a Firebase App Distribution tester group.
+Then regenerate the native Android project from the Expo config and build the APK:
 
-The workflow runs on pushes to `master` and can also be started manually from the GitHub **Actions** tab. Configure these repository settings under **Settings → Secrets and variables → Actions**:
+```bash
+npx expo prebuild --clean --platform android --no-install
+cd android
+./gradlew assembleRelease
+```
 
-- Secret `FIREBASE_SERVICE_ACCOUNT`: the JSON key for a service account with the Firebase App Distribution Admin role.
-- Variable `FIREBASE_APP_ID`: the Android app's Firebase App ID (not the Android package name).
-- Variable `FIREBASE_TESTER_GROUP`: the tester group's alias, such as `qa-team`.
-- Optional variable `EXPO_PUBLIC_ENV`: `dev`, `staging`, or `prod`. The workflow defaults to `staging` so distributed builds do not target the Android emulator's local API address.
-
-Add testers to the group in Firebase App Distribution. They accept Firebase's invitation and can use the Firebase App Tester app to install new builds. App Distribution handles delivery; it does not run automated app tests. The current Android release build uses the debug signing configuration for internal testing. Increase `expo.android.versionCode` in `app.json` before distributing updates to testers.
-
-In CI, Expo Prebuild regenerates the Android project from `app.json` before Gradle runs. The generated project produces a single `app-release.apk`, which the workflow uploads. This keeps CI aligned with Expo SDK 54 even though the checked-in Android Gradle files use an older React Native autolinking setup.
-
-The existing EAS configuration still has placeholder project and Apple account values. This does not affect the Firebase Android workflow.
-
-## Project Structure
-
-Top-level:
-- `src/` - mobile application source
-- `android/`, `ios/` - native projects
-- `web-app/` - Next.js web app
-- `packages/` - shared packages (`api-contracts`, `shared-api`, `shared-ui`, `shared-utils`)
-
-Mobile source (`src/`):
-- `components/` - reusable UI/navigation pieces
-- `pages/` - route-level screens
-- `store/` - Redux Toolkit store, slices, RTK Query APIs
-- `shared/` - shared forms, errors, observability, logger
-- `features/` - feature-level logic/components
-- `utils/`, `types/`, `config/`
-
-## API / Backend
-
-Backend repository:
-- https://github.com/jKh98/invoice-app-backend
-
-Create routes are `POST /item/create` and `POST /customer/create`; updates are `PUT /item/:id` and `PUT /customer/:id`.
-
-The frontend is aligned to shared API contracts in `packages/api-contracts` and shared API helpers in `packages/shared-api`.
-
-## Notes
-- This README reflects the current TypeScript + RTK architecture.
-- Legacy references to Redux Form and thunk-based action/reducer folders are intentionally removed from this document.
+The APK is written to `android/app/build/outputs/apk/release/app-release.apk`. `prebuild --clean` replaces the generated Android project, so keep native customizations in Expo config/plugins or commit them before regenerating. The SDK path is machine-specific; `android/local.properties` is ignored by Git if you prefer to set `sdk.dir` there.

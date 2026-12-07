@@ -59,7 +59,8 @@ export interface Item {
   id?: string;
   name: string;
   description?: string;
-  price?: number;
+  price?: number | string;
+  taxRateBps?: number;
   unit_price?: number;
   quantity?: number;
   unit?: string;
@@ -79,10 +80,10 @@ export interface InvoiceItem {
   item?: Item;
   description: string;
   quantity: number;
-  price: number;
+  price: number | string;
   unit_price?: number;
   discount?: number;
-  subtotal?: number;
+  subtotal?: number | string;
 }
 
 /**
@@ -101,11 +102,15 @@ export interface Invoice {
   due: string | number; // ISO date or timestamp
   due_date?: string;
   items?: InvoiceItem[];
-  status?: 'draft' | 'sent' | 'paid' | 'cancelled';
-  subtotal?: number;
-  discount?: number;
-  tax?: number;
-  total?: number;
+  status?: 'draft' | 'issued' | 'paid' | 'void' | 'archived' | 'sent' | 'cancelled';
+  subtotal?: number | string;
+  discount?: number | string;
+  tax?: number | string;
+  total?: number | string;
+  currency?: string;
+  currencyPrecision?: number;
+  issuedSnapshot?: unknown;
+  snapshot?: unknown;
   notes?: string;
   created_at?: string;
   updated_at?: string;
@@ -301,14 +306,17 @@ export interface GetInvoicesResponse {
 export interface CreateInvoiceRequest {
   number: string;
   customer: string;
-  issued: number;
-  due: number;
+  issued: string;
+  due: string;
   items: Array<{
-    description: string;
+    item: string;
     quantity: number;
-    price: number;
-    discount?: number;
+    subtotal: number;
   }>;
+  subtotal: number;
+  discount: number;
+  total: number;
+  payment: null;
   notes?: string;
 }
 
@@ -319,14 +327,17 @@ export interface UpdateInvoiceRequest extends CreateInvoiceRequest {
 export interface UpsertInvoiceRequest {
   number: string;
   customer: string;
-  issued: number;
-  due: number;
+  issued: string;
+  due: string;
   items: Array<{
-    description: string;
+    item: string;
     quantity: number;
-    price: number;
-    discount?: number;
+    subtotal: number;
   }>;
+  subtotal: number;
+  discount: number;
+  total: number;
+  payment: null;
   notes?: string;
   _id?: string;
 }

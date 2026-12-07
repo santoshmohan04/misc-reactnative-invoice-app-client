@@ -145,7 +145,6 @@ function Login() {
             disabled={isLoading}
             size="$5"
             backgroundColor={isLoading ? '#999' : '#1E90FF'}
-            color="#fff"
             borderRadius={6}
             marginTop={20}
             marginBottom={16}
@@ -191,14 +190,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 8,
     padding: 20,
-    ...(Platform.OS === 'web'
-      ? { boxShadow: '0px 2px 6px rgba(0,0,0,0.1)' }
-      : {
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.1,
-          shadowRadius: 4,
-        }),
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
     elevation: 3,
   },
   title: {

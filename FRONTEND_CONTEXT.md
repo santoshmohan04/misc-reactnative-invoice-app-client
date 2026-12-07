@@ -1,82 +1,38 @@
-# Frontend Context
+# Mobile app context
 
-Last reviewed: 2026-12-03
+Last reviewed: 2026-12-04
 
-This is a code-oriented snapshot of the frontend repository. The concise setup guide is in [README.md](README.md); the system structure and data flows are in [ARCHITECTURE.md](ARCHITECTURE.md).
+This repository is focused on the Expo / React Native mobile app for Android and iOS. Backend source is maintained separately.
 
-## Applications
+## Stack and structure
 
-This repository contains two frontend applications and shared TypeScript packages:
+- Expo SDK 54, React Native 0.81, React 19, TypeScript.
+- `src/Main.tsx`: providers, store hydration, and route integration.
+- `src/components/Routes.tsx`: React Navigation stacks and tabs.
+- `src/pages/`: authentication, profile, splash, list, and form screens.
+- `src/store/`: Redux Toolkit, RTK Query, and auth/data API slices.
+- `src/shared/`: forms, validation, errors, logging, and observability.
+- `src/features/`: domain components and invoice helpers/export.
+- `packages/api-contracts` and `packages/shared-api`: shared API endpoint/types and request helpers used by mobile.
 
-| App | Location | Stack | Run locally |
-|---|---|---|---|
-| Mobile app | Repository root (`App.tsx`, `src/`) | Expo SDK 54, React Native 0.81, React 19, TypeScript | `npm run start` |
-| Expo web target | Repository root | React Native Web through Expo | `npm run web` |
-| Web app | `web-app/` | Next.js 16, React 19, TypeScript | `cd web-app && npm run dev` |
+## Authentication and API
 
-The root app has a separate package manifest and lockfile from `web-app`. They are not managed as npm workspaces.
+The store persists auth state through redux-persist and AsyncStorage today; credentials are not yet stored in platform secure storage. API cache is not persisted.
 
-## Mobile app
+`src/config/env.ts` selects the API URL. `EXPO_PUBLIC_API_URL` takes precedence, followed by `EXPO_PUBLIC_ENV` (`dev`, `staging`, or `prod`). The local default is emulator/host-specific; physical devices and tester builds need a reachable API.
 
-### Structure
+Auth and feature requests are defined in `src/store/apis/`. Contracts and token/response helpers are in `packages/`. Verify current request behavior against the separate backend before changing DTOs.
 
-- `src/Main.tsx`: app providers, persisted store hydration, and authenticated navigation state.
-- `src/components/Routes.tsx`: React Navigation route trees and tabs.
-- `src/pages/`: login, signup, splash, profile, list, and form screens.
-- `src/store/`: Redux Toolkit slices, typed hooks, and RTK Query APIs.
-- `src/shared/`: forms, error handling, logging, and observability.
-- `src/features/`: feature-specific UI and helpers, including invoice export.
-- `src/types/`: domain/API types and Zod schemas.
-- `src/config/env.ts`: API environment selection.
+## Build and delivery
 
-Navigation and form logic use React Navigation, react-hook-form, and Zod. API requests are made through `src/store/apis/authApi.ts` and `dataApi.ts`, with API endpoint definitions and helpers in `packages/`.
+The checked-in Android project must be regenerated from Expo config with `npx expo prebuild --clean --platform android --no-install` before a local release build; this avoids stale React Native autolinking files. A local Android build also requires JDK 17 and Android SDK Platform 36, Build-Tools 36.0.0, and NDK 27.1.12297006. See [README.md](README.md) for SDK path setup and the Gradle command.
 
-The store persists the auth slice through redux-persist and AsyncStorage (`src/store/index.ts`). A SecureStore adapter exists at `src/config/secureStorage.ts`, but the current store does not use it. Do not describe mobile tokens as securely stored unless that wiring changes.
+The Firebase App Distribution workflow follows the clean prebuild process, builds Android APKs, and distributes them to testers; it does not run app tests. Configure the Firebase service account secret and Firebase app/group variables in repository Actions settings. Increment `expo.android.versionCode` for tester updates. EAS project/account values remain placeholders unless cloud EAS builds are configured.
 
-### API environment
+## Commands
 
-`EXPO_PUBLIC_API_URL` can override the API URL. Otherwise `EXPO_PUBLIC_ENV` selects `dev`, `staging`, or `prod` in `src/config/env.ts`. The fallback is `dev`: Android uses `http://10.0.2.2:3333` and iOS uses `http://localhost:3333`. Those local addresses are not reachable by Firebase testers' phones. The Firebase workflow supplies `EXPO_PUBLIC_ENV=staging` by default; change the GitHub Actions variable to `prod` or configure the appropriate public API URL if needed.
+- `npm run start` — start Expo.
+- `npm run android` / `npm run ios` — start on a simulator/device.
+- `npm run typecheck` — TypeScript check.
 
-### Package identity and Android distribution
-
-The Expo config and Android native app use `com.invoiceappclient` (`app.json`, `android/app/build.gradle`). Android release APKs are distributed through Firebase App Distribution by `.github/workflows/firebase-app-distribution.yml`. The workflow runs on pushes to `master` or manually, regenerates Android with Expo Prebuild, builds one release APK, and sends it to the configured tester group.
-
-Required GitHub Actions settings:
-
-- Secret `FIREBASE_SERVICE_ACCOUNT`: service account JSON with Firebase App Distribution Admin access.
-- Variable `FIREBASE_APP_ID`: Firebase's Android App ID.
-- Variable `FIREBASE_TESTER_GROUP`: Firebase tester group alias.
-- Optional variable `EXPO_PUBLIC_ENV`: API environment (`dev`, `staging`, or `prod`); workflow default is `staging`.
-
-The current Android release configuration uses the debug signing configuration for internal testing. Increase `expo.android.versionCode` in `app.json` for successive tester updates. App Tester is the tester-facing installer; the CI workflow only builds and uploads the APK.
-
-`app.json` and `eas.json` still contain placeholder EAS project and Apple account values. The Firebase Android workflow does not use those placeholders, but EAS cloud builds/submission need real project/account configuration first.
-
-### PDF export
-
-Invoice PDF markup is prepared in `src/utils/invoicePdf.ts`. Export behavior is coordinated in `src/features/invoices/hooks/useInvoiceExport.ts`. Native uses `expo-print` and `expo-sharing`; web uses browser printing and `html2pdf.js`.
-
-## Next.js web app
-
-- Routes and layouts are under `web-app/src/app/` (App Router).
-- Redux and RTK Query live in `web-app/src/store/`.
-- `web-app/src/middleware.ts` checks the `auth_token` cookie for protected routes.
-- `web-app/src/lib/auth-cookie.ts` manages the browser auth cookie.
-- The web app has its own dependencies and API layer; it shares selected contracts and helpers from `packages/`.
-
-The web store also persists auth data in browser `localStorage`. Treat this separately from mobile persistence when changing authentication behavior.
-
-## Shared packages
-
-- `packages/api-contracts`: endpoint constants and shared API types.
-- `packages/shared-api`: API response, token, retry, and refresh helpers.
-- `packages/shared-utils`: shared utilities such as error mapping and environment validation.
-- `packages/shared-ui`: shared UI package scaffold; verify actual adoption before assuming either app consumes it.
-
-## Commands and validation
-
-Root scripts: `npm run start`, `npm run android`, `npm run ios`, `npm run web`, and `npm run typecheck`. The root package does not currently define a test or lint script.
-
-Web scripts, run from `web-app/`: `npm run dev`, `npm run build`, `npm run start`, and `npm run lint`.
-
-Keep this snapshot aligned with the manifests and source. For behavior and security changes, inspect the actual store/API implementation rather than relying on this file as a specification.
+The root package currently has no lint or test script. Keep this context synchronized with actual manifests and source.

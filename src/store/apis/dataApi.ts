@@ -5,6 +5,18 @@ import { getApiUrl } from '@config/env';
 import type { RootState } from '../index';
 import { instrumentApiError, instrumentApiSuccess } from '../../shared/observability/apiInstrumentation';
 import { withLatencyMetric } from '../../shared/observability/performance';
+import type { Invoice, Customer, Item } from '../../types/domain';
+import type { UpsertCustomerRequest, UpsertInvoiceRequest, UpsertItemRequest } from '../../types/api';
+
+const objectValue = (value: unknown): Record<string, unknown> | null =>
+  value !== null && typeof value === 'object' ? value as Record<string, unknown> : null;
+
+const listFrom = <T>(response: unknown, key: string): T[] => {
+  const payload = unwrapSuccessPayload(response);
+  if (Array.isArray(payload)) return payload as T[];
+  const list = objectValue(payload)?.[key];
+  return Array.isArray(list) ? list as T[] : [];
+};
 
 /**
  * Base query: adds authorization header from Redux auth state.
@@ -39,51 +51,32 @@ export const dataApi = createApi({
 
     // ── INVOICE ──────────────────────────────────────────────────────────────
 
-    getInvoices: builder.query<any[], void>({
-      query: () => API_ENDPOINTS.invoice.all,
-      transformResponse: (response: any) => {
-        const payload = unwrapSuccessPayload(response);
-        return Array.isArray(payload) ? payload : (payload as any)?.invoices ?? [];
+    getInvoices: builder.query<{ invoices: Invoice[]; pagination?: { limit: number; skip: number; total: number; hasMore: boolean } }, { limit?: number; skip?: number; search?: string; status?: string; startDate?: string; endDate?: string; sortBy?: string; sortOrder?: 'asc' | 'desc' } | void>({
+      query: (params) => ({ url: API_ENDPOINTS.invoice.all, params: params ?? { limit: 100, skip: 0 } }),
+      transformResponse: (response: unknown) => {
+        const payload = objectValue(unwrapSuccessPayload(response));
+        return { invoices: listFrom<Invoice>(response, 'invoices'), pagination: objectValue(payload?.pagination) as { limit: number; skip: number; total: number; hasMore: boolean } | undefined };
       },
       providesTags: [{ type: 'Invoice', id: 'LIST' }],
     }),
 
-    /** Create (no _id) or update (with _id) an invoice via POST /invoice/edit */
-    upsertInvoice: builder.mutation<any, any>({
-      query: (body) => ({
-        url: API_ENDPOINTS.invoice.edit,
-        method: 'POST',
-        body,
+    /** Create and update use server-authoritative invoice routes. */
+    upsertInvoice: builder.mutation<unknown, { body: Omit<UpsertInvoiceRequest, 'number' | 'payment' | 'subtotal' | 'total' | 'discount'> & { discount?: string | number }; idempotencyKey: string }>({
+      query: ({ body, idempotencyKey }) => ({
+        url: body._id ? API_ENDPOINTS.invoice.detail(body._id) : API_ENDPOINTS.invoice.create,
+        method: body._id ? 'PUT' : 'POST',
+        headers: body._id ? undefined : { 'Idempotency-Key': idempotencyKey },
+        body: Object.fromEntries(Object.entries(body).filter(([key]) => key !== '_id')),
       }),
-      transformResponse: (response: any) => unwrapSuccessPayload(response),
-      // Optimistic update: patch the getInvoices cache to avoid full refetch.
-      // If the mutation fails, the patch will be undone automatically.
+      transformResponse: (response: unknown) => unwrapSuccessPayload(response),
+      // Preserve the legacy server response contract until its replacement ships.
       async onQueryStarted(arg, { dispatch, queryFulfilled }) {
-        const patchResult = dispatch(
-          // Use RTK Query internal util to update cached getInvoices result
-          (dataApi as any).util.updateQueryData('getInvoices', undefined, (draft: any[]) => {
-            try {
-              const payload = arg;
-              if (!payload._id) {
-                // create optimistic entry with temporary id
-                draft.unshift({ ...payload, _id: `temp-${Date.now()}` });
-              } else {
-                const idx = draft.findIndex((d) => d._id === payload._id);
-                if (idx >= 0) draft[idx] = { ...draft[idx], ...payload };
-                else draft.unshift(payload);
-              }
-            } catch (e) {
-              // noop
-            }
-          }),
-        );
         try {
           await queryFulfilled;
           instrumentApiSuccess('upsert_invoice');
         } catch (err) {
-          patchResult.undo();
           instrumentApiError('upsert_invoice', err, {
-            hasOptimisticUpdate: true,
+            hasOptimisticUpdate: false,
           });
         }
       },
@@ -91,33 +84,43 @@ export const dataApi = createApi({
     }),
 
     /** Send invoice by email (POST /invoice/send) */
-    sendInvoice: builder.mutation<any, { invoiceId: string }>({
-      query: (body) => ({
+    sendInvoice: builder.mutation<unknown, { invoiceId: string; idempotencyKey: string }>({
+      query: ({ invoiceId, idempotencyKey }) => ({
         url: API_ENDPOINTS.invoice.send,
         method: 'POST',
-        body,
+        headers: { 'Idempotency-Key': idempotencyKey },
+        body: { invoiceId },
       }),
-      transformResponse: (response: any) => unwrapSuccessPayload(response),
+      transformResponse: (response: unknown) => unwrapSuccessPayload(response),
+    }),
+
+    getInvoice: builder.query<Invoice, string>({
+      query: (invoiceId) => API_ENDPOINTS.invoice.detail(invoiceId),
+      transformResponse: (response: unknown) => (objectValue(unwrapSuccessPayload(response))?.invoice ?? unwrapSuccessPayload(response)) as Invoice,
+      providesTags: (_result, _error, id) => [{ type: 'Invoice', id }],
+    }),
+    getInvoiceDelivery: builder.query<unknown, string>({ query: (id) => API_ENDPOINTS.invoice.delivery(id) }),
+    updateInvoiceStatus: builder.mutation<unknown, { invoiceId: string; status: 'void' | 'archived'; reason?: string }>({
+      query: ({ invoiceId, ...body }) => ({ url: API_ENDPOINTS.invoice.status(invoiceId), method: 'PATCH', body }),
+      transformResponse: (response: unknown) => unwrapSuccessPayload(response),
+      invalidatesTags: (_result, _error, { invoiceId }) => [{ type: 'Invoice', id: invoiceId }, { type: 'Invoice', id: 'LIST' }],
     }),
 
     // ── CUSTOMER ─────────────────────────────────────────────────────────────
 
-    getCustomers: builder.query<any[], void>({
+    getCustomers: builder.query<Customer[], void>({
       query: () => API_ENDPOINTS.customer.all,
-      transformResponse: (response: any) => {
-        const payload = unwrapSuccessPayload(response);
-        return Array.isArray(payload) ? payload : (payload as any)?.customers ?? [];
-      },
+      transformResponse: (response: unknown) => listFrom<Customer>(response, 'customers'),
       providesTags: [{ type: 'Customer', id: 'LIST' }],
     }),
 
     /** Create (no _id) via POST /customer/create, or update (with _id) via PUT /customer/:id */
-    upsertCustomer: builder.mutation<any, any>({
+    upsertCustomer: builder.mutation<unknown, UpsertCustomerRequest>({
       query: ({ _id, ...body }) =>
         _id
           ? { url: `/customer/${_id}`, method: 'PUT', body }
           : { url: API_ENDPOINTS.customer.create, method: 'POST', body },
-      transformResponse: (response: any) => unwrapSuccessPayload(response),
+      transformResponse: (response: unknown) => unwrapSuccessPayload(response),
       async onQueryStarted(_, { queryFulfilled }) {
         try {
           await queryFulfilled;
@@ -131,22 +134,19 @@ export const dataApi = createApi({
 
     // ── ITEM ─────────────────────────────────────────────────────────────────
 
-    getItems: builder.query<any[], void>({
+    getItems: builder.query<Item[], void>({
       query: () => API_ENDPOINTS.item.all,
-      transformResponse: (response: any) => {
-        const payload = unwrapSuccessPayload(response);
-        return Array.isArray(payload) ? payload : (payload as any)?.items ?? [];
-      },
+      transformResponse: (response: unknown) => listFrom<Item>(response, 'items'),
       providesTags: [{ type: 'Item', id: 'LIST' }],
     }),
 
     /** Create (no _id) via POST /item/create, or update (with _id) via PUT /item/:id */
-    upsertItem: builder.mutation<any, any>({
+    upsertItem: builder.mutation<unknown, UpsertItemRequest>({
       query: ({ _id, ...body }) =>
         _id
           ? { url: `/item/${_id}`, method: 'PUT', body }
           : { url: API_ENDPOINTS.item.create, method: 'POST', body },
-      transformResponse: (response: any) => unwrapSuccessPayload(response),
+      transformResponse: (response: unknown) => unwrapSuccessPayload(response),
       async onQueryStarted(_, { queryFulfilled }) {
         try {
           await queryFulfilled;
@@ -162,6 +162,9 @@ export const dataApi = createApi({
 
 export const {
   useGetInvoicesQuery,
+  useGetInvoiceQuery,
+  useGetInvoiceDeliveryQuery,
+  useUpdateInvoiceStatusMutation,
   useUpsertInvoiceMutation,
   useSendInvoiceMutation,
   useGetCustomersQuery,

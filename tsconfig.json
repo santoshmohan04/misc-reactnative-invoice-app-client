@@ -6,22 +6,15 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
-    "declaration": true,
-    "declarationMap": true,
-    "sourceMap": true,
     "moduleResolution": "bundler",
     "paths": {
       "@shared-api": ["./packages/shared-api/src/index.ts"],
-      "@shared-utils": ["./packages/shared-utils/src/index.ts"],
       "@shared-contracts": ["./packages/api-contracts/src/index.ts"],
-      "@shared-ui": ["./packages/shared-ui/src/index.ts"],
       "@config/*": ["./src/config/*"],
       "@store/*": ["./src/store/*"],
       "@app-types/*": ["./src/types/*"],
       "@utils/*": ["./src/utils/*"],
-      "@hooks/*": ["./src/hooks/*"],
       "@components/*": ["./src/components/*"],
-      "@services/*": ["./src/service/*"],
       "@features/*": ["./src/features/*"]
     }
   },
@@ -36,7 +29,6 @@
     "tamagui.config.ts"
   ],
   "exclude": [
-    "web-app/**",
     "__tests__/**",
     "android/**",
     "ios/**",

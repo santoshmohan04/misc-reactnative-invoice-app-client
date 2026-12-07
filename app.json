@@ -2,10 +2,10 @@
   "expo": {
     "name": "InvoiceAppClient",
     "slug": "invoice-app-client",
+    "platforms": ["ios", "android"],
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./src/assets/images/react-logo.png",
-    "userInterfaceStyle": "light",
     "splash": {
       "image": "./src/assets/images/react-logo.png",
       "resizeMode": "contain",
@@ -32,11 +32,8 @@
       }
     },
     "plugins": [
-      "expo-secure-store",
       "@sentry/react-native/expo",
-      "@react-native-community/datetimepicker/app.plugin.js",
-      "@sentry/react-native",
-      "expo-font"
+      "@react-native-community/datetimepicker/app.plugin.js"
     ]
   }
 }

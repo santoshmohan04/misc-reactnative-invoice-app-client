@@ -10,8 +10,12 @@ export const API_ENDPOINTS = {
   },
   invoice: {
     all: '/invoice/all',
+    create: '/invoice/create',
     edit: '/invoice/edit',
     send: '/invoice/send',
+    detail: (invoiceId: string) => `/invoice/${invoiceId}`,
+    delivery: (invoiceId: string) => `/invoice/${invoiceId}/delivery`,
+    status: (invoiceId: string) => `/invoice/${invoiceId}/status`,
   },
   customer: {
     all: '/customer/all',

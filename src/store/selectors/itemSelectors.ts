@@ -86,7 +86,7 @@ export const selectFilteredItems = createSelector(
     sorted.sort((a, b) => {
       switch (sortBy) {
         case 'price':
-          return (b.price ?? 0) - (a.price ?? 0);
+          return Number(b.price ?? 0) - Number(a.price ?? 0);
         case 'created':
           return (b.createdAt ?? 0) - (a.createdAt ?? 0);
         case 'name':

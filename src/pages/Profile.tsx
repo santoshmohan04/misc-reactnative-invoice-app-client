@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect } from 'react';
-import { Alert, ScrollView, StyleSheet, View, Text, Platform } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View, Text } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { Controller } from 'react-hook-form';
 import { Button, Text as TText } from 'tamagui';
@@ -69,7 +69,7 @@ const Profile: React.FC = () => {
   const onLogout = useCallback(() => {
     const performLogout = async () => {
       try {
-        await logoutUser().unwrap();
+        await logoutUser(auth.refreshToken).unwrap();
       } catch (err) {
         // Local logout is already handled by authApi's onQueryStarted catch block.
         // We suppress the UI alert here so the user isn't trapped if the network is down.
@@ -77,17 +77,11 @@ const Profile: React.FC = () => {
       }
     };
 
-    if (Platform.OS === 'web') {
-      if (window.confirm('Are you sure you want to logout?')) {
-        performLogout();
-      }
-    } else {
-      Alert.alert('Logout', 'Are you sure?', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Logout', style: 'destructive', onPress: performLogout },
-      ]);
-    }
-  }, [logoutUser]);
+    Alert.alert('Logout', 'Are you sure?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Logout', style: 'destructive', onPress: performLogout },
+    ]);
+  }, [auth.refreshToken, logoutUser]);
 
   return (
     <View style={styles.container}>
@@ -182,7 +176,6 @@ const styles = StyleSheet.create({
   picker: {
     minHeight: 40,
     paddingHorizontal: 8,
-    ...(Platform.OS === 'web' ? ({ borderWidth: 0, outlineStyle: 'none', backgroundColor: 'transparent' } as object) : {}),
   },
   primaryButton: {
     marginTop: 12,

@@ -2,13 +2,19 @@ import { z } from 'zod';
 
 const OBJECT_ID = /^[a-fA-F0-9]{24}$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const isDateOnly = (value: string) => {
+  if (!ISO_DATE.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
+};
 
 const dateField = (label: string) =>
   z
     .union([z.date(), z.string()])
     .refine((v) => v !== undefined && v !== '', { message: `${label} is required` })
     .refine(
-      (v) => v instanceof Date || (ISO_DATE.test(v) && !Number.isNaN(Date.parse(v))),
+      (v) => v instanceof Date ? !Number.isNaN(v.getTime()) : isDateOnly(v),
       { message: `${label} must be a valid date (YYYY-MM-DD)` },
     );
 
@@ -43,9 +49,12 @@ export const invoiceSchema = z
     total: z.number().min(0).optional(),
   })
   .superRefine((data, ctx) => {
-    const issued = new Date(data.issued as string | Date).getTime();
-    const due = new Date(data.due as string | Date).getTime();
-    if (!Number.isNaN(issued) && !Number.isNaN(due) && due < issued) {
+    const dateOnly = (value: string | Date) => value instanceof Date
+      ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
+      : value.slice(0, 10);
+    const issued = dateOnly(data.issued as string | Date);
+    const due = dateOnly(data.due as string | Date);
+    if (ISO_DATE.test(issued) && ISO_DATE.test(due) && due < issued) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['due'],

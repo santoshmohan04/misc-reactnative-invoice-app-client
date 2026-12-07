@@ -7,32 +7,28 @@ import EmptyListPlaceHolder from '../../components/EmptyListPlaceHolder';
 import Loader from '../../components/Loader';
 import PageHeader from '../../components/MainPageHeader';
 import { Actions } from '../../utils/NavigationService';
-import { getCurrency } from '../../utils/currencies.utils';
-import { formatCurrency } from '../../utils/redux.form.utils';
-import { zeroPad } from '../../utils/general.utils';
+import { formatMoney } from '../../utils/money';
 import { useGetInvoicesQuery, useGetCustomersQuery } from '../../store/apis/dataApi';
 import { useAuthUser } from '../../store/hooks';
 import { useInvoiceExport } from '../../features/invoices/hooks/useInvoiceExport';
 import type { Customer, Invoice } from '../../types';
+import RequestErrorState from '../../components/RequestErrorState';
 
 type InvoiceRecord = Invoice & { customer?: string };
 type CustomerRecord = Customer & { total?: number; number_invoices?: number };
 
 const Invoices: React.FC = () => {
   const user = useAuthUser();
-  const currency = getCurrency(user?.base_currency);
+  const currency = user?.base_currency ?? 'USD';
   const { print, downloadPdf } = useInvoiceExport();
 
-  const { data: invoicesData = [], isLoading, refetch } = useGetInvoicesQuery();
+  const { data: invoicePage, isLoading, isFetching, isError, refetch } = useGetInvoicesQuery({ limit: 100, skip: 0, sortBy: 'createdAt', sortOrder: 'desc' });
   const { data: customersData = [] } = useGetCustomersQuery();
 
-  const invoicesList = invoicesData as InvoiceRecord[];
+  const invoicesList = (invoicePage?.invoices ?? []) as InvoiceRecord[];
   const customersList = customersData as CustomerRecord[];
 
-  const addNewInvoice = (): void => {
-    const newNumber = zeroPad(invoicesList.length, 8);
-    Actions.invoiceForm({ invoice: null, newNumber });
-  };
+  const addNewInvoice = (): void => Actions.invoiceForm({ invoice: null });
 
   return (
     <View style={styles.container}>
@@ -40,20 +36,20 @@ const Invoices: React.FC = () => {
       <PageHeader title="Invoices" />
       <View style={styles.content}>
         <FlatList
-          ListEmptyComponent={
+          ListEmptyComponent={isError ? <RequestErrorState onRetry={() => { void refetch(); }} /> : (
             <EmptyListPlaceHolder
-              type="item"
-              message="No invoices found. Press the plus button to add new items."
+              type="invoice"
+              message="No invoices found. Press the plus button to add an invoice."
             />
-          }
+          )}
           data={invoicesList}
           onRefresh={refetch}
-          refreshing={isLoading}
+          refreshing={isFetching}
           renderItem={({ item: invoice }) => (
             <ListView
-              title={(customersList.find((c) => c._id === invoice.customer) || {}).name}
+              title={((typeof invoice.customer === 'object' ? invoice.customer : customersList.find((c) => c._id === invoice.customer)) || {}).name}
               subtitle={invoice.number}
-              right={formatCurrency(invoice.total, currency)}
+              right={formatMoney(invoice.total, invoice.currency ?? currency)}
               rightSub={moment(invoice.issued).format('DD/MM/YYYY')}
               handleClickEvent={() => Actions.invoiceForm({ invoice })}
               actions={[

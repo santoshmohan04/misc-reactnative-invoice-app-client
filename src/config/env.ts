@@ -46,15 +46,11 @@ export const getConfig = () => {
 
 const getApiUrlFromExpoConfig = (): string | null => {
   const extra = (Constants.expoConfig?.extra ?? null) as
-    | { baseUrl?: string; webBaseUrl?: string }
+    | { baseUrl?: string }
     | null;
 
   if (!extra) {
     return null;
-  }
-
-  if (Platform.OS === 'web') {
-    return extra.webBaseUrl ?? extra.baseUrl ?? null;
   }
 
   return extra.baseUrl ?? null;
