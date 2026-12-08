@@ -32,6 +32,8 @@ Commands:
 - `npm run ios` — open iOS.
 - `npm run typecheck` — run TypeScript checks.
 
+Keep `react-dom` aligned with `react`, and `promise` aligned with React Native's version: Tamagui and Sentry import them during native bundling.
+
 ## Structure
 
 - `src/` — screens, components, features, state, shared logic, and configuration.
@@ -51,7 +53,7 @@ The workflow builds an APK and uploads it to Firebase App Distribution on pushes
 - Variable `FIREBASE_TESTER_GROUP` — tester group alias.
 - Optional variable `EXPO_PUBLIC_ENV` — `dev`, `staging`, or `prod`; defaults to `staging`.
 
-The workflow distributes builds; it does not run automated tests. Increase `expo.android.versionCode` in `app.json` before sending updates to existing testers. The current internal release uses debug signing. EAS configuration contains placeholders and is not ready for cloud builds/submission.
+The workflow distributes builds; it does not run automated tests. It caches npm and Gradle data and builds only for ARM64 devices to reduce build time; the APK will not run on x86 emulators or 32-bit devices. Increase `expo.android.versionCode` in `app.json` before sending updates to existing testers. The current internal release uses debug signing. EAS configuration contains placeholders and is not ready for cloud builds/submission.
 
 ## Build an Android release locally
 
