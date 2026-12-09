@@ -19,7 +19,7 @@ This repository is focused on the Expo / React Native mobile app for Android and
 
 The store persists auth state through redux-persist and AsyncStorage today; credentials are not yet stored in platform secure storage. API cache is not persisted.
 
-`src/config/env.ts` selects the API URL. `EXPO_PUBLIC_API_URL` takes precedence, followed by `EXPO_PUBLIC_ENV` (`dev`, `staging`, or `prod`). The local default is emulator/host-specific; physical devices and tester builds need a reachable API.
+`src/config/env.ts` selects the API URL. `EXPO_PUBLIC_API_URL` takes precedence, followed by `EXPO_PUBLIC_ENV` (`dev`, `staging`, or `prod`); the environment defaults to `prod`, which uses `https://miscnodeapis.misctechapps.org`. Set `EXPO_PUBLIC_ENV=dev` to use the emulator/host-specific local API URL. The Firebase tester build also defaults to `prod`.
 
 Auth and feature requests are defined in `src/store/apis/`. Contracts and token/response helpers are in `packages/`. Verify current request behavior against the separate backend before changing DTOs.
 

@@ -20,7 +20,7 @@ const ENV = {
     apiTimeout: 30000,
   },
   prod: {
-    apiUrl: 'https://api.invoice-app.com',
+    apiUrl: 'https://miscnodeapis.misctechapps.org',
     apiTimeout: 30000,
   },
 };
@@ -29,14 +29,14 @@ type EnvironmentType = 'dev' | 'staging' | 'prod';
 
 const runtimeEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
 
-// Get environment from process.env or default to dev
+// Get environment from process.env or default to production
 const getEnvironment = (): EnvironmentType => {
   // Check EXPO_PUBLIC_ENV (Expo convention for public env vars)
   const env = runtimeEnv.EXPO_PUBLIC_ENV as EnvironmentType | undefined;
   if (env && env in ENV) {
     return env;
   }
-  return 'dev';
+  return 'prod';
 };
 
 export const getConfig = () => {

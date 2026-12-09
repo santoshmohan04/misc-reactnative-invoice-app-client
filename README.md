@@ -13,13 +13,14 @@ Expo / React Native app for Android and iOS to manage merchant profiles, custome
 
 Prerequisites: Node.js LTS, npm, and an Android/iOS simulator or device.
 
-Set the API endpoint in `.env`:
+The app defaults to the production API endpoint `https://miscnodeapis.misctechapps.org`. To use a local backend during development, set `.env`:
 
 ```env
+EXPO_PUBLIC_ENV=dev
 EXPO_PUBLIC_API_URL=http://localhost:3333
 ```
 
-For a physical device, use the computer's LAN IP. Android emulator can use `http://10.0.2.2:3333`.
+For a physical device, use the computer's LAN IP. Android emulator can use `http://10.0.2.2:3333`. The Firebase tester build uses the production endpoint by default; set the `EXPO_PUBLIC_ENV` Actions variable to `dev`, `staging`, or `prod` to select another configured environment.
 
 ```bash
 npm ci
@@ -51,7 +52,7 @@ The workflow builds an APK and uploads it to Firebase App Distribution on pushes
 - Secret `FIREBASE_SERVICE_ACCOUNT` — service-account JSON with Firebase App Distribution access.
 - Variable `FIREBASE_APP_ID` — Firebase Android App ID.
 - Variable `FIREBASE_TESTER_GROUP` — tester group alias.
-- Optional variable `EXPO_PUBLIC_ENV` — `dev`, `staging`, or `prod`; defaults to `staging`.
+- Optional variable `EXPO_PUBLIC_ENV` — `dev`, `staging`, or `prod`; defaults to `prod`.
 
 The workflow distributes builds; it does not run automated tests. It caches npm and Gradle data and builds only for ARM64 devices to reduce build time; the APK will not run on x86 emulators or 32-bit devices. Increase `expo.android.versionCode` in `app.json` before sending updates to existing testers. The current internal release uses debug signing. EAS configuration contains placeholders and is not ready for cloud builds/submission.
 
