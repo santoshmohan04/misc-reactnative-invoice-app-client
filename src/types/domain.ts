@@ -62,7 +62,7 @@ export interface InvoiceItem {
   quantity: number;
   price?: number | string;
   unitPrice?: number | string;
-  discount?: number;
+  discount?: number | string;
   subtotal?: number | string;
   taxableAmount?: number | string;
   taxRateBps?: number;
@@ -72,6 +72,7 @@ export interface InvoiceItem {
 }
 
 export interface InvoiceSnapshotParty {
+  _id?: string;
   id?: string;
   name?: string;
   company?: string;

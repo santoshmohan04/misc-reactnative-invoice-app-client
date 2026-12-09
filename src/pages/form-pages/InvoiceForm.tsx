@@ -9,12 +9,15 @@ import invoiceSchema, { type Invoice } from '../../types/schemas/invoice.schema'
 import InvoiceItemRow from '@features/invoices/components/InvoiceItemRow';
 import { useInvoiceExport } from '@features/invoices/hooks/useInvoiceExport';
 import { calculateGrandTotal } from '@features/invoices/utils/calculations';
-import { useUpsertInvoiceMutation, useGetCustomersQuery, useGetItemsQuery } from '@store/apis/dataApi';
+import { invoiceFormValues, issuedInvoiceValues, loadInvoiceDetail } from '@features/invoices/utils/invoiceFormData';
+import { useUpsertInvoiceMutation, useGetCustomersQuery, useGetItemsQuery, useLazyGetInvoiceQuery } from '@store/apis/dataApi';
 import Loader from '@components/Loader';
 import InnerPageHeader from '@components/InnerPageHeader';
+import RequestErrorState from '@components/RequestErrorState';
 import { useAuthUser } from '@store/hooks';
 import { currencyFractionDigits, formatMoney as formatCurrencyAmount } from '../../utils/money';
 import type { UpsertInvoiceRequest } from '../../types/api';
+import type { Invoice as InvoiceDetail } from '../../types/domain';
 import {
   createInvoiceSaveLock,
   InvoiceDraftPersistence,
@@ -65,20 +68,17 @@ const invoiceFromResponse = (response: unknown): Record<string, unknown> | null 
 const FieldError: React.FC<{ message?: string }> = ({ message }) =>
   message ? <Text style={styles.fieldError}>{message}</Text> : null;
 
-const InvoiceForm: React.FC = () => {
+const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) => {
   const navigation = useNavigation();
-  const route = useRoute();
-  const routeParams = (route.params as { invoice?: Invoice } | undefined) ?? {};
-  const invoice = routeParams.invoice as Invoice | undefined;
-  const isEditMode = Boolean(invoice?._id);
-  const invoiceStatus = (invoice as (Invoice & { status?: string }) | undefined)?.status;
+  const isEditMode = Boolean(invoice?._id ?? invoice?.id);
+  const invoiceStatus = invoice?.status;
   const isEditable = !invoice || !invoiceStatus || invoiceStatus === 'draft';
   const authUser = useAuthUser();
   const accountId = authUser?._id ?? authUser?.id ?? null;
-  const currency = authUser?.base_currency ?? 'USD';
-  const currencyDigits = useMemo(() => currencyFractionDigits(currency), [currency]);
+  const currency = invoice?.snapshot?.currency ?? invoice?.currency ?? authUser?.base_currency ?? 'USD';
+  const currencyDigits = invoice?.snapshot?.currencyPrecision ?? invoice?.currencyPrecision ?? currencyFractionDigits(currency);
   const formatMoney = (amount: number | string) => formatCurrencyAmount(amount, currency, currencyDigits);
-  const draftKey = accountId ? invoiceDraftKey(accountId, invoice?._id) : null;
+  const draftKey = accountId ? invoiceDraftKey(accountId, invoice?._id ?? invoice?.id) : null;
 
   const { data: customersData = [] } = useGetCustomersQuery();
   const { data: itemsData = [] } = useGetItemsQuery();
@@ -92,28 +92,14 @@ const InvoiceForm: React.FC = () => {
       : '';
   };
 
-  const initialValues = useMemo<FormValues>(() => ({
-    _id: invoice?._id,
-    customer:
-      (typeof invoice?.customer === 'string' ? invoice.customer : (invoice?.customer as { _id?: string } | undefined)?._id) ?? '',
-    number: invoice?.number ?? 'Assigned when saved',
-    issued: invoice?.issued ? formatDate(invoice.issued) : formatDate(new Date()),
-    due: invoice?.due ? formatDate(invoice.due) : formatDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)),
-    notes: invoice?.notes ?? '',
-    discount: Number(invoice?.discount ?? 0),
-    items:
-      invoice?.items?.map((it) => ({
-        ...it,
-        item:
-          (typeof it.item === 'string'
-            ? it.item
-            : (it.item as { _id?: string; id?: string } | undefined)?._id ??
-              (it.item as { _id?: string; id?: string } | undefined)?.id) ?? '',
-        quantity: Number(it.quantity ?? 0),
-        price: Number(it.unitPrice ?? it.price ?? (it.subtotal ?? 0)),
-        discount: Number(it.discount ?? 0),
-        taxRateBps: it.taxRateBps == null ? undefined : Number(it.taxRateBps),
-      })) ?? [{ item: '', quantity: 1, price: 0, discount: 0 }],
+  const initialValues = useMemo<FormValues>(() => invoice ? invoiceFormValues(invoice) : ({
+    customer: '',
+    number: 'Assigned when saved',
+    issued: formatDate(new Date()),
+    due: formatDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)),
+    notes: '',
+    discount: 0,
+    items: [{ item: '', quantity: 1, price: 0, discount: 0 }],
   }), [invoice]);
 
   const { control, handleSubmit, watch, reset, setValue, formState } = useForm<FormValues>({
@@ -139,14 +125,20 @@ const InvoiceForm: React.FC = () => {
   }, []);
 
   const customerOptions = useMemo(
-    () =>
-      customersData
+    () => {
+      const options = customersData
         .map((customer: any) => ({
           value: String(customer?._id ?? customer?.id ?? ''),
           label: customer?.name ? `${customer.name}` : String(customer?._id ?? customer?.id ?? ''),
         }))
-        .filter((c) => OBJECT_ID_REGEX.test(c.value)),
-    [customersData],
+        .filter((c) => OBJECT_ID_REGEX.test(c.value));
+      const savedCustomer = invoice?.snapshot?.customer;
+      if (initialValues.customer && savedCustomer?.name && !options.some((option) => option.value === initialValues.customer)) {
+        options.unshift({ value: initialValues.customer, label: savedCustomer.name });
+      }
+      return options;
+    },
+    [customersData, initialValues.customer, invoice],
   );
 
   const itemOptions = useMemo(
@@ -155,16 +147,13 @@ const InvoiceForm: React.FC = () => {
         .map((item: any) => ({
           value: String(item?._id ?? item?.id ?? ''),
           label: item?.name ? `${item.name}` : String(item?._id ?? item?.id ?? ''),
-          price: Number(item?.unit_price ?? item?.price ?? 0),
+          price: item?.unit_price ?? item?.price ?? 0,
+          description: item?.description ?? '',
           taxRateBps: Number(item?.taxRateBps ?? 0),
         }))
         .filter((i) => OBJECT_ID_REGEX.test(i.value)),
     [itemsData],
   );
-
-  useEffect(() => {
-    reset(initialValues);
-  }, [initialValues, reset]);
 
   // Autosave draft
   const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -324,10 +313,10 @@ const InvoiceForm: React.FC = () => {
       return {
         quantity: Number(line.quantity ?? 0),
         price: String(line.price ?? 0),
-        taxRateBps: line.taxRateBps ?? catalogRate ?? 0,
+        taxRateBps: line.taxRateBps ?? (invoice ? Number.NaN : catalogRate ?? 0),
       };
     }),
-    [itemOptions, watchedItems],
+    [invoice, itemOptions, watchedItems],
   );
   const computeTotals = useMemo(
     () => calculateGrandTotal(previewItems, String(watchedDiscount), currencyDigits),
@@ -363,12 +352,15 @@ const InvoiceForm: React.FC = () => {
 
   const handleSelectItem = useCallback(
     (index: number, itemId: string) => {
+      if ((watch('items') ?? [])[index]?.item === itemId) return;
       const selected = itemOptions.find((it) => it.value === itemId);
       const currentQuantity = Number((watch('items') ?? [])[index]?.quantity ?? 1);
-      const price = Number(selected?.price ?? 0);
+      const price = selected?.price ?? 0;
       setValue(`items.${index}.item` as const, itemId as any, { shouldDirty: true });
       setValue(`items.${index}.quantity` as const, currentQuantity as any, { shouldDirty: true });
       setValue(`items.${index}.price` as const, price as any, { shouldDirty: true });
+      setValue(`items.${index}.nameSnapshot` as const, selected?.label ?? '', { shouldDirty: true });
+      setValue(`items.${index}.description` as const, selected?.description ?? '', { shouldDirty: true });
       setValue(`items.${index}.taxRateBps` as const, selected?.taxRateBps ?? 0, { shouldDirty: true });
     },
     [itemOptions, setValue, watch],
@@ -600,10 +592,17 @@ const InvoiceForm: React.FC = () => {
               control={control}
               index={i}
               name="items"
-              itemOptions={itemOptions}
+              itemOptions={(() => {
+                const line = watchedItems[i];
+                if (!line?.item || !line.nameSnapshot) return itemOptions;
+                const rest = itemOptions.filter((option) => option.value !== line.item);
+                return [{ value: line.item, label: line.nameSnapshot, price: line.price }, ...rest];
+              })()}
               onSelectItem={handleSelectItem}
               formatMoney={formatMoney}
               linePreview={computeTotals.isValid ? computeTotals.lines[i] : undefined}
+              description={watchedItems[i]?.description}
+              price={watchedItems[i]?.price}
             />
             <View style={styles.rowActions}>
               <Button size="$2" onPress={() => remove(i)}>
@@ -626,7 +625,7 @@ const InvoiceForm: React.FC = () => {
               <TextInput
                 style={FIELD_STYLE}
                 value={value == null ? '0' : String(value)}
-                onChangeText={(text) => onChange(text === '' ? 0 : Number(text))}
+                onChangeText={(text) => onChange(text === '' ? 0 : text)}
                 onBlur={onBlur}
                 keyboardType="decimal-pad"
               />
@@ -639,7 +638,7 @@ const InvoiceForm: React.FC = () => {
         </View>
 
         <View style={styles.totals}>
-          <Text style={styles.previewNotice}>Preview only. The server-calculated totals are final.</Text>
+          <Text style={styles.previewNotice}>Preview only. On save, the server uses current catalogue prices, tax rates and business currency.</Text>
           {computeTotals.isValid ? (
             <>
               <Text style={styles.totalLine}>Subtotal: {formatMoney(computeTotals.subtotal)}</Text>
@@ -683,6 +682,90 @@ const InvoiceForm: React.FC = () => {
       </View>
     </View>
   );
+};
+
+const IssuedInvoice: React.FC<{ invoice: InvoiceDetail }> = ({ invoice }) => {
+  const data = issuedInvoiceValues(invoice);
+  const { print, downloadPdf } = useInvoiceExport();
+  const money = (value: number | string | undefined) => value == null || !data.currency
+    ? 'Unavailable'
+    : formatCurrencyAmount(value, data.currency, data.precision);
+  return (
+    <View style={styles.container}>
+      <InnerPageHeader title="Invoice" />
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <Text style={styles.sectionLabel}>{data.number}</Text>
+        <Text style={styles.totalLine}>Customer: {data.customer}</Text>
+        <Text style={styles.totalLine}>Issued: {String(invoice.issued ?? '').split('T')[0]}</Text>
+        <Text style={styles.totalLine}>Due: {String(invoice.due ?? '').split('T')[0]}</Text>
+        <Text style={styles.totalLine}>Currency: {data.currency ?? 'Unavailable'}</Text>
+        {data.lines.map((line, index) => (
+          <View key={index} style={styles.itemRowWrap}>
+            <Text style={styles.sectionLabel}>{line.name ?? 'Item details unavailable'}</Text>
+            {line.description ? <Text style={styles.totalLine}>{line.description}</Text> : null}
+            <Text style={styles.totalLine}>Quantity: {line.quantity}</Text>
+            <Text style={styles.totalLine}>Unit price: {money(line.price)}</Text>
+            <Text style={styles.totalLine}>Subtotal: {money(line.subtotal)}</Text>
+            <Text style={styles.totalLine}>Discount: {money(line.discount)}</Text>
+            <Text style={styles.totalLine}>Tax ({line.taxRateBps === undefined ? 'rate unavailable' : `${line.taxRateBps / 100}%`}): {money(line.taxAmount)}</Text>
+            <Text style={styles.totalLine}>Line total: {money(line.total)}</Text>
+          </View>
+        ))}
+        <View style={styles.totals}>
+          <Text style={styles.totalLine}>Subtotal: {money(data.subtotal)}</Text>
+          <Text style={styles.totalLine}>Discount: {money(data.discount)}</Text>
+          <Text style={styles.totalLine}>Taxable subtotal: {money(data.taxableSubtotal)}</Text>
+          <Text style={styles.totalLine}>Tax: {money(data.tax)}</Text>
+          <Text style={styles.totalLine}>Total: {money(data.total)}</Text>
+        </View>
+        <View style={styles.exportRow}>
+          <Button style={styles.exportButton} onPress={() => print(invoice)}><TText>Print</TText></Button>
+          <Button style={styles.exportButton} onPress={() => downloadPdf(invoice)}><TText>Download PDF</TText></Button>
+        </View>
+        <Text style={styles.previewNotice}>Issued invoices cannot be edited.</Text>
+      </ScrollView>
+    </View>
+  );
+};
+
+const InvoiceForm: React.FC = () => {
+  const route = useRoute();
+  const params = route.params as { invoice?: { _id?: string; id?: string } | null } | undefined;
+  const reference = params?.invoice;
+  const id = reference?._id ?? reference?.id;
+  const [getInvoice] = useLazyGetInvoiceQuery();
+  const [attempt, setAttempt] = useState(0);
+  const [loaded, setLoaded] = useState<{ id: string; invoice: InvoiceDetail } | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoaded(null);
+    setFailed(false);
+    if (id) {
+      void loadInvoiceDetail(id, (invoiceId) => getInvoice(invoiceId).unwrap())
+        .then((detail) => {
+          if (detail.issuedSnapshot || (detail.status && detail.status !== 'draft')) issuedInvoiceValues(detail);
+          else invoiceFormValues(detail);
+          if (active) setLoaded({ id, invoice: detail });
+        })
+        .catch(() => { if (active) setFailed(true); });
+    } else if (reference) {
+      setFailed(true);
+    }
+    return () => { active = false; };
+  }, [getInvoice, id, attempt, Boolean(reference)]);
+
+  if (!reference) return <InvoiceFormContent />;
+  if (failed) return (
+    <View style={styles.container}>
+      <InnerPageHeader title="Invoice" />
+      <RequestErrorState message="Could not load complete invoice details." onRetry={() => setAttempt((value) => value + 1)} />
+    </View>
+  );
+  if (!loaded || loaded.id !== id) return <View style={styles.container}><InnerPageHeader title="Invoice" /><Loader /></View>;
+  if (loaded.invoice.issuedSnapshot || (loaded.invoice.status && loaded.invoice.status !== 'draft')) return <IssuedInvoice invoice={loaded.invoice} />;
+  return <InvoiceFormContent key={id} invoice={loaded.invoice} />;
 };
 
 const styles = StyleSheet.create({

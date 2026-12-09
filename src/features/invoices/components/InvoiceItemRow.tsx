@@ -8,10 +8,12 @@ type Props = {
   control: any;
   index: number;
   name: string; // e.g. `items`
-  itemOptions: Array<{ label: string; value: string; price: number }>;
+  itemOptions: Array<{ label: string; value: string; price: number | string }>;
   onSelectItem: (index: number, itemId: string) => void;
   formatMoney: (value: number | string) => string;
   linePreview?: InvoiceCalculationLine;
+  description?: string;
+  price?: number | string;
   onRemove?: () => void;
 };
 
@@ -23,6 +25,8 @@ function InvoiceItemRowInner({
   onSelectItem,
   formatMoney,
   linePreview,
+  description,
+  price,
 }: Props) {
   const prefix = `${name}.${index}`;
   return (
@@ -40,8 +44,8 @@ function InvoiceItemRowInner({
                   selectedValue={value ?? ''}
                   onValueChange={(itemValue) => {
                     const selected = String(itemValue ?? '');
-                    onChange(selected);
                     onSelectItem(index, selected);
+                    onChange(selected);
                   }}
                   onBlur={onBlur}
                   style={styles.picker}
@@ -56,6 +60,8 @@ function InvoiceItemRowInner({
             </View>
           )}
         />
+        {description ? <Text style={styles.lineBreakdown}>{description}</Text> : null}
+        {price !== undefined ? <Text style={styles.lineBreakdown}>Unit price: {formatMoney(price)}</Text> : null}
       </View>
 
       <View style={styles.colSmall}>

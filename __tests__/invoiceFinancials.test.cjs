@@ -44,6 +44,83 @@ const { buildInvoiceHtml } = loadTypeScriptModule(
     './money': money,
   },
 );
+const { loadInvoiceDetail, invoiceFormValues, issuedInvoiceValues } = loadTypeScriptModule(
+  path.join(root, 'src', 'features', 'invoices', 'utils', 'invoiceFormData.ts'),
+);
+
+const savedDetail = () => ({
+  _id: 'invoice-1', number: 'INV-000123', status: 'draft',
+  issued: '2025-01-01', due: '2025-02-01', currency: 'KWD', currencyPrecision: 3,
+  customer: { _id: 'customer-1', name: 'Updated customer' },
+  items: [
+    { item: { _id: 'item-1', name: 'Updated item' }, quantity: 2, unitPrice: '99.000' },
+    { item: { _id: 'item-2', name: 'Updated item 2' }, quantity: 3, unitPrice: '88.000' },
+  ],
+  discount: '0.500', total: '9.999',
+  snapshot: {
+    currency: 'KWD', currencyPrecision: 3,
+    customer: { id: 'customer-1', name: 'Original customer' },
+    items: [
+      { itemId: 'item-1', name: 'Original 1', description: 'First description', quantity: 2, unitPrice: '1.234', discount: '0.200', taxRateBps: 500 },
+      { itemId: 'item-2', name: 'Original 2', description: 'Second description', quantity: 3, unitPrice: '2.345', discount: '0.300', taxRateBps: 0 },
+    ],
+    totals: { subtotal: '9.503', discount: '0.500', taxableSubtotal: '9.003', tax: '0.113', total: '9.116' },
+  },
+});
+
+test('waits for complete detail before initializing a multi-line draft', async () => {
+  let resolveDetail;
+  const pending = new Promise((resolve) => { resolveDetail = resolve; });
+  let initialized = false;
+  const result = loadInvoiceDetail('invoice-1', () => pending).then((invoice) => {
+    initialized = true;
+    return invoiceFormValues(invoice);
+  });
+  await Promise.resolve();
+  assert.equal(initialized, false);
+  resolveDetail(savedDetail());
+  const values = await result;
+  assert.equal(values.discount, '0.500');
+  assert.deepEqual(values.items.map((line) => [line.item, line.quantity, line.price, line.discount, line.taxRateBps, line.description]), [
+    ['item-1', 2, '1.234', '0.200', 500, 'First description'],
+    ['item-2', 3, '2.345', '0.300', 0, 'Second description'],
+  ]);
+  await assert.rejects(loadInvoiceDetail('invoice-1', async () => ({ _id: 'invoice-1' })), /Complete invoice/);
+  await assert.rejects(loadInvoiceDetail('invoice-1', async () => ({ ...savedDetail(), _id: 'other' })), /Complete invoice/);
+});
+
+test('issued view uses saved currency, descriptions, prices and authoritative totals', () => {
+  const invoice = savedDetail();
+  invoice.status = 'issued';
+  invoice.issuedSnapshot = invoice.snapshot;
+  invoice.snapshot = { ...invoice.snapshot, currency: 'USD', totals: { total: '999.00' } };
+  invoice.customer = null;
+  invoice.items[0].item = null;
+  const data = issuedInvoiceValues(invoice);
+  assert.equal(data.currency, 'KWD');
+  assert.equal(data.customer, 'Original customer');
+  assert.equal(data.lines[0].name, 'Original 1');
+  assert.equal(data.lines[0].price, '1.234');
+  assert.equal(data.lines[0].description, 'First description');
+  assert.equal(data.total, '9.116');
+  assert.equal(data.tax, '0.113');
+});
+
+test('exports frozen customer and item data when both current references are deleted', () => {
+  const invoice = savedDetail();
+  invoice.status = 'issued';
+  invoice.issuedSnapshot = invoice.snapshot;
+  invoice.customer = null;
+  invoice.items.forEach((line) => { line.item = null; });
+  const data = buildInvoiceDocumentData(invoice);
+  const html = buildInvoiceHtml(data);
+  assert.equal(data.customer.name, 'Original customer');
+  assert.equal(data.lines[0].price, '1.234');
+  assert.equal(data.total, '9.116');
+  assert.match(html, /Original customer/);
+  assert.match(html, /Original 1/);
+  assert.ok(html.includes(money.formatMoney('9.116', 'KWD', 3)));
+});
 
 test('matches backend taxable totals and proportional fixed-discount allocation', () => {
   const taxable = calculations.calculateGrandTotal([
