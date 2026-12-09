@@ -25,8 +25,6 @@ function InvoiceItemRowInner({
   linePreview,
 }: Props) {
   const prefix = `${name}.${index}`;
-  const lineSubtotal = linePreview?.subtotal ?? '0';
-
   return (
     <View style={styles.row}>
       <View style={styles.colLarge}>
@@ -84,12 +82,16 @@ function InvoiceItemRowInner({
       <View style={styles.colSmall}>
         <Text style={styles.label}>Subtotal</Text>
         <View style={styles.subtotalWrap}>
-          <Text style={styles.subtotalText}>{formatMoney(lineSubtotal)}</Text>
+          <Text style={styles.subtotalText}>{linePreview ? formatMoney(linePreview.subtotal) : '--'}</Text>
         </View>
-        <Text style={styles.lineBreakdown}>Discount: {formatMoney(linePreview?.discount ?? '0')}</Text>
-        <Text style={styles.lineBreakdown}>
-          Tax ({((linePreview?.taxRateBps ?? 0) / 100).toFixed(2).replace(/\.?0+$/, '')}%): {formatMoney(linePreview?.taxAmount ?? '0')}
-        </Text>
+        {linePreview ? (
+          <>
+            <Text style={styles.lineBreakdown}>Discount: {formatMoney(linePreview.discount)}</Text>
+            <Text style={styles.lineBreakdown}>
+              Tax ({(linePreview.taxRateBps / 100).toFixed(2).replace(/\.?0+$/, '')}%): {formatMoney(linePreview.taxAmount)}
+            </Text>
+          </>
+        ) : null}
       </View>
     </View>
   );

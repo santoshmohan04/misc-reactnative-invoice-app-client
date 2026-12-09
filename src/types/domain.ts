@@ -100,6 +100,7 @@ export interface InvoiceSnapshot {
   invoiceNumber?: string;
   currency?: string;
   currencyPrecision?: number;
+  merchant?: InvoiceSnapshotParty;
   customer?: InvoiceSnapshotParty;
   items?: InvoiceSnapshotLine[];
   totals?: {

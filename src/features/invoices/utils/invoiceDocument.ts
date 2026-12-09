@@ -3,7 +3,6 @@ import type {
   InvoiceItem,
   InvoiceSnapshotLine,
   InvoiceSnapshotParty,
-  User,
 } from '../../../types/domain';
 import { currencyFractionDigits } from '../../../utils/money';
 import { calculateSubtotal, sumMoneyAmounts, subtractMoneyAmounts } from './calculations';
@@ -63,8 +62,11 @@ const snapshotParty = (party: InvoiceSnapshotParty | undefined) => {
   };
 };
 
-export const buildInvoiceDocumentData = (invoice: Invoice, merchant?: User): InvoiceDocumentData => {
+export const buildInvoiceDocumentData = (invoice: Invoice): InvoiceDocumentData => {
   const snapshot = invoice.issuedSnapshot ?? invoice.snapshot;
+  if (!Array.isArray(invoice.items) || (snapshot && !Array.isArray(snapshot.items))) {
+    throw new Error('Complete invoice details are required for export');
+  }
   const snapshotItems = Array.isArray(snapshot?.items) ? snapshot.items : undefined;
   const sourceLines = snapshotItems ?? invoice.items ?? [];
   const precision = snapshot?.currencyPrecision
@@ -94,10 +96,10 @@ export const buildInvoiceDocumentData = (invoice: Invoice, merchant?: User): Inv
     currency,
     currencyPrecision: precision,
     merchant: {
-      name: merchant?.company || merchant?.name,
-      email: merchant?.email,
-      phone: merchant?.phone,
-      address: merchant?.address,
+      name: snapshot?.merchant?.company || snapshot?.merchant?.name || 'Business details unavailable (legacy invoice)',
+      email: snapshot?.merchant?.email,
+      phone: snapshot?.merchant?.phone,
+      address: snapshot?.merchant?.address,
     },
     customer: snapshotParty(snapshot?.customer),
     lines,

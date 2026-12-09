@@ -96,13 +96,13 @@ export const buildInvoiceHtml = (d: InvoiceDocumentData): string => `<!DOCTYPE h
     ${partyBlock('Bill to', d.customer)}
   </div>
   <table>
-    <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Subtotal</th><th class="num">Tax (rate)</th><th class="num">Line total</th></tr></thead>
+    <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Subtotal</th><th class="num">Discount</th><th class="num">Tax (rate)</th><th class="num">Line total</th></tr></thead>
     <tbody>
       ${d.lines
         .map(
           (l) => `<tr><td>${escapeHtml(l.name)}${l.description ? `<div class="muted">${escapeHtml(l.description)}</div>` : ''}</td><td class="num">${escapeHtml(l.quantity)}</td>` +
             `<td class="num">${money(d, l.price)}</td><td class="num">${money(d, l.subtotal)}</td>` +
-            `<td class="num">${money(d, l.taxAmount)} (${escapeHtml(formatTaxRate(l.taxRateBps))})</td>` +
+            `<td class="num">${money(d, l.discount)}</td><td class="num">${money(d, l.taxAmount)} (${escapeHtml(formatTaxRate(l.taxRateBps))})</td>` +
             `<td class="num">${money(d, l.total)}</td></tr>`,
         )
         .join('')}

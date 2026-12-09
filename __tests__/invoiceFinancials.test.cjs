@@ -123,6 +123,7 @@ test('builds historical documents from issued snapshots, not current related rec
       invoiceNumber: 'INV-000123',
       currency: 'EUR',
       currencyPrecision: 2,
+      merchant: { company: 'Historical business', address: 'Historical business address' },
       customer: { name: 'Historical customer', addresses: ['Historical address'] },
       items: [{
         name: 'Historical service',
@@ -143,11 +144,13 @@ test('builds historical documents from issued snapshots, not current related rec
         total: '20.90',
       },
     },
-  }, { base_currency: 'USD', name: 'Merchant' });
+  });
 
   assert.equal(data.currency, 'EUR');
   assert.equal(data.customer.name, 'Historical customer');
   assert.equal(data.customer.address, 'Historical address');
+  assert.equal(data.merchant.name, 'Historical business');
+  assert.equal(data.merchant.address, 'Historical business address');
   assert.equal(data.lines[0].name, 'Historical service');
   assert.equal(data.lines[0].price, '10.00');
   assert.equal(data.total, '20.90');
@@ -178,10 +181,46 @@ test('uses saved legacy prices and totals without reading live customer or item 
   });
 
   assert.equal(data.currency, 'KWD');
+  assert.equal(data.merchant.name, 'Business details unavailable (legacy invoice)');
   assert.equal(data.customer.name, 'Customer details unavailable (legacy invoice)');
   assert.equal(data.lines[0].name, 'Item');
   assert.equal(data.lines[0].price, '1.234');
   assert.equal(data.total, '2.590');
+});
+
+test('rejects summary responses and incomplete snapshots rather than exporting partial invoices', () => {
+  assert.throws(() => buildInvoiceDocumentData({
+    number: 'INV-000126', issued: '2025-01-01', due: '2025-02-01', total: '10.00',
+  }), /Complete invoice details/);
+  assert.throws(() => buildInvoiceDocumentData({
+    number: 'INV-000126', issued: '2025-01-01', due: '2025-02-01', items: [],
+    issuedSnapshot: { totals: { total: '10.00' } },
+  }), /Complete invoice details/);
+});
+
+test('renders snapshot totals and escaped historical party and line text in PDF HTML', () => {
+  const data = buildInvoiceDocumentData({
+    number: 'INV-000127', issued: '2025-01-01', due: '2025-02-01', items: [],
+    total: '99.00',
+    issuedSnapshot: {
+      currency: 'USD', currencyPrecision: 2,
+      merchant: { company: 'Old <business>' },
+      customer: { name: 'Old & customer' },
+      items: [{
+        name: '<service>', quantity: 2, unitPrice: '10.00', subtotal: '20.00',
+        discount: '1.00', taxableAmount: '19.00', taxRateBps: 1000,
+        taxAmount: '1.90', total: '20.90',
+      }],
+      totals: { subtotal: '20.00', discount: '1.00', taxableSubtotal: '19.00', tax: '1.90', total: '20.90' },
+    },
+  });
+  const html = buildInvoiceHtml(data);
+  assert.match(html, /Old &lt;business&gt;/);
+  assert.match(html, /Old &amp; customer/);
+  assert.match(html, /&lt;service&gt;/);
+  assert.ok(html.includes(money.formatMoney('20.90', 'USD', 2)));
+  assert.ok(!html.includes(money.formatMoney('99.00', 'USD', 2)));
+  assert.match(html, /<th class="num">Discount<\/th>/);
 });
 
 test('PDF includes taxable subtotal, per-line tax and exact currency precision', () => {

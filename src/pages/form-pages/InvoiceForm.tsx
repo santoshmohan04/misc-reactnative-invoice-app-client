@@ -408,7 +408,7 @@ const InvoiceForm: React.FC = () => {
           return;
         }
         if (!computeTotals.isValid) {
-          Alert.alert('Validation', 'Discount cannot exceed the invoice subtotal.');
+          Alert.alert('Validation', computeTotals.error ?? 'Invoice amounts are invalid.');
           return;
         }
 
@@ -467,6 +467,7 @@ const InvoiceForm: React.FC = () => {
   }, [
     accountId,
     computeTotals.discount,
+    computeTotals.error,
     computeTotals.isValid,
     draftKey,
     navigation,
@@ -602,7 +603,7 @@ const InvoiceForm: React.FC = () => {
               itemOptions={itemOptions}
               onSelectItem={handleSelectItem}
               formatMoney={formatMoney}
-              linePreview={computeTotals.lines[i]}
+              linePreview={computeTotals.isValid ? computeTotals.lines[i] : undefined}
             />
             <View style={styles.rowActions}>
               <Button size="$2" onPress={() => remove(i)}>
@@ -639,11 +640,15 @@ const InvoiceForm: React.FC = () => {
 
         <View style={styles.totals}>
           <Text style={styles.previewNotice}>Preview only. The server-calculated totals are final.</Text>
-          <Text style={styles.totalLine}>Subtotal: {formatMoney(computeTotals.subtotal)}</Text>
-          <Text style={styles.totalLine}>Discount: {formatMoney(computeTotals.discount)}</Text>
-          <Text style={styles.totalLine}>Taxable subtotal: {formatMoney(computeTotals.taxableSubtotal)}</Text>
-          <Text style={styles.totalLine}>Tax: {formatMoney(computeTotals.tax)}</Text>
-          <Text style={[styles.totalLine, { fontWeight: '700', fontSize: 16 }]}>Total: {formatMoney(computeTotals.total)}</Text>
+          {computeTotals.isValid ? (
+            <>
+              <Text style={styles.totalLine}>Subtotal: {formatMoney(computeTotals.subtotal)}</Text>
+              <Text style={styles.totalLine}>Discount: {formatMoney(computeTotals.discount)}</Text>
+              <Text style={styles.totalLine}>Taxable subtotal: {formatMoney(computeTotals.taxableSubtotal)}</Text>
+              <Text style={styles.totalLine}>Tax: {formatMoney(computeTotals.tax)}</Text>
+              <Text style={[styles.totalLine, { fontWeight: '700', fontSize: 16 }]}>Total: {formatMoney(computeTotals.total)}</Text>
+            </>
+          ) : null}
         </View>
 
         {isEditMode && invoice ? (
