@@ -113,11 +113,17 @@ export function draftDisplayTotals(
     return calculated;
   }
   const savedLines: InvoiceCalculationResult['lines'] = [];
+  const used = new Set<number>();
   for (let index = 0; index < items.length; index += 1) {
     const line = items[index];
-    const original = initial.items[index];
-    const saved = lines[index];
-    if (line.item !== original.item || line.lineId !== original.lineId
+    const savedIndex = line.lineId
+      ? initial.items.findIndex((candidate) => candidate.lineId === line.lineId)
+      : line.clientLineKey
+        ? initial.items.findIndex((candidate) => candidate.clientLineKey === line.clientLineKey)
+        : index;
+    const original = initial.items[savedIndex];
+    const saved = lines[savedIndex];
+    if (!original || used.has(savedIndex) || line.item !== original.item || line.lineId !== original.lineId
       || line.clientLineKey !== original.clientLineKey || line.quantity !== original.quantity
       || String(line.price) !== String(original.price) || line.taxRateBps !== original.taxRateBps
       || !saved || !amount(saved.subtotal) || !amount(saved.discount) || !amount(saved.taxableAmount)
@@ -125,6 +131,7 @@ export function draftDisplayTotals(
       || !Number.isInteger(saved.taxRateBps)) {
       return calculated;
     }
+    used.add(savedIndex);
     savedLines.push({
       subtotal: saved.subtotal, discount: saved.discount, taxableAmount: saved.taxableAmount,
       taxRateBps: saved.taxRateBps, taxAmount: saved.taxAmount, total: saved.total,

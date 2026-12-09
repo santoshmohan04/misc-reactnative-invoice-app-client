@@ -137,6 +137,36 @@ test('draft shows saved tax and totals until financial inputs change', () => {
   assert.equal(unchanged.lines[0].taxAmount, '1.890');
   const edited = [{ ...initial.items[0], quantity: 3 }];
   assert.equal(draftDisplayTotals(invoice, initial, edited, calculate(edited)).tax, '2.900');
+  const discountChanged = calculations.calculateGrandTotal(initial.items, '2.000', 3);
+  assert.equal(draftDisplayTotals(invoice, initial, initial.items, discountChanged).total, '19.800');
+  const descriptionChanged = [{ ...initial.items[0], description: 'Different description' }];
+  const displayed = draftDisplayTotals(invoice, initial, descriptionChanged, calculate(descriptionChanged));
+  assert.equal(descriptionChanged[0].price, '10.000');
+  assert.equal(displayed.total, '20.890');
+});
+
+test('reordered duplicate lines keep their own saved amounts in preview and recovery', () => {
+  const invoice = savedDetail();
+  invoice.items[1].item = invoice.items[0].item;
+  invoice.items[1].clientLineKey = 'key-2';
+  invoice.snapshot.items = [
+    { itemId: 'item-1', name: 'First', description: 'First description', quantity: 2, unitPrice: '10.000', subtotal: '20.000', discount: '0.800', taxableAmount: '19.200', taxRateBps: 1000, taxAmount: '1.919', total: '21.119' },
+    { itemId: 'item-1', name: 'Second', description: 'Second description', quantity: 1, unitPrice: '5.000', subtotal: '5.000', discount: '0.200', taxableAmount: '4.800', taxRateBps: 500, taxAmount: '0.240', total: '5.040' },
+  ];
+  invoice.snapshot.totals = { subtotal: '25.000', discount: '1.000', taxableSubtotal: '24.000', tax: '2.159', total: '26.159' };
+  const initial = invoiceFormValues(invoice);
+  const reversed = [initial.items[1], initial.items[0]];
+  const recovered = reconcileRecoveredDraft(invoice, { ...initial, items: reversed });
+  assert.deepEqual(recovered.items.map((line) => [line.lineId, line.price, line.description]), [
+    ['line-2', '5.000', 'Second description'], ['line-1', '10.000', 'First description'],
+  ]);
+  assert.throws(() => reconcileRecoveredDraft(invoice, {
+    ...initial, items: initial.items.map((line) => ({ ...line, lineId: undefined, clientLineKey: undefined })),
+  }), /unambiguously/);
+  const calculated = calculations.calculateGrandTotal(reversed, initial.discount, 3);
+  const displayed = draftDisplayTotals(invoice, initial, reversed, calculated);
+  assert.deepEqual(displayed.lines.map((line) => [line.discount, line.taxAmount]), [['0.200', '0.240'], ['0.800', '1.919']]);
+  assert.equal(displayed.total, '26.159');
 });
 
 test('issued view uses saved currency, descriptions, prices and authoritative totals', () => {
