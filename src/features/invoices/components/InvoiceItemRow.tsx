@@ -1,7 +1,8 @@
 import React, { memo } from 'react';
 import { View, TextInput, Text, StyleSheet } from 'react-native';
-import { Controller, useWatch } from 'react-hook-form';
+import { Controller } from 'react-hook-form';
 import { Picker } from '@react-native-picker/picker';
+import type { InvoiceCalculationLine } from '../utils/calculations';
 
 type Props = {
   control: any;
@@ -9,15 +10,22 @@ type Props = {
   name: string; // e.g. `items`
   itemOptions: Array<{ label: string; value: string; price: number }>;
   onSelectItem: (index: number, itemId: string) => void;
-  formatMoney: (value: number) => string;
+  formatMoney: (value: number | string) => string;
+  linePreview?: InvoiceCalculationLine;
   onRemove?: () => void;
 };
 
-function InvoiceItemRowInner({ control, index, name, itemOptions, onSelectItem, formatMoney }: Props) {
+function InvoiceItemRowInner({
+  control,
+  index,
+  name,
+  itemOptions,
+  onSelectItem,
+  formatMoney,
+  linePreview,
+}: Props) {
   const prefix = `${name}.${index}`;
-  const quantity = Number(useWatch({ control, name: `${prefix}.quantity` }) ?? 0);
-  const price = Number(useWatch({ control, name: `${prefix}.price` }) ?? 0);
-  const lineSubtotal = Math.max(0, quantity * price);
+  const lineSubtotal = linePreview?.subtotal ?? '0';
 
   return (
     <View style={styles.row}>
@@ -78,6 +86,10 @@ function InvoiceItemRowInner({ control, index, name, itemOptions, onSelectItem, 
         <View style={styles.subtotalWrap}>
           <Text style={styles.subtotalText}>{formatMoney(lineSubtotal)}</Text>
         </View>
+        <Text style={styles.lineBreakdown}>Discount: {formatMoney(linePreview?.discount ?? '0')}</Text>
+        <Text style={styles.lineBreakdown}>
+          Tax ({((linePreview?.taxRateBps ?? 0) / 100).toFixed(2).replace(/\.?0+$/, '')}%): {formatMoney(linePreview?.taxAmount ?? '0')}
+        </Text>
       </View>
     </View>
   );
@@ -121,6 +133,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#334155',
     fontWeight: '600',
+  },
+  lineBreakdown: {
+    fontSize: 10,
+    color: '#64748b',
+    marginTop: 3,
+    textAlign: 'right',
   },
 });
 

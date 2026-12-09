@@ -146,6 +146,7 @@ export const dataApi = createApi({
 export const {
   useGetInvoicesQuery,
   useGetInvoiceQuery,
+  useLazyGetInvoiceQuery,
   useGetInvoiceDeliveryQuery,
   useUpdateInvoiceStatusMutation,
   useUpsertInvoiceMutation,

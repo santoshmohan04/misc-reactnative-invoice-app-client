@@ -79,11 +79,33 @@ export interface InvoiceItem {
   item_id?: string;
   item?: Item;
   description: string;
+  descriptionSnapshot?: string;
   quantity: number;
   price: number | string;
   unit_price?: number;
   discount?: number;
   subtotal?: number | string;
+  unitPrice?: number | string;
+  taxableAmount?: number | string;
+  taxRateBps?: number;
+  taxAmount?: number | string;
+  total?: number | string;
+}
+
+export interface InvoiceSnapshot {
+  version?: number;
+  invoiceNumber?: string;
+  currency?: string;
+  currencyPrecision?: number;
+  customer?: Partial<Customer> & { id?: string; addresses?: string[] };
+  items?: Array<Partial<InvoiceItem> & { itemId?: string; quantity: number }>;
+  totals?: {
+    subtotal?: number | string;
+    discount?: number | string;
+    taxableSubtotal?: number | string;
+    tax?: number | string;
+    total?: number | string;
+  };
 }
 
 /**
@@ -109,8 +131,8 @@ export interface Invoice {
   total?: number | string;
   currency?: string;
   currencyPrecision?: number;
-  issuedSnapshot?: unknown;
-  snapshot?: unknown;
+  issuedSnapshot?: InvoiceSnapshot;
+  snapshot?: InvoiceSnapshot;
   notes?: string;
   created_at?: string;
   updated_at?: string;

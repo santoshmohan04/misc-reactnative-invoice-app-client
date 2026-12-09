@@ -29,8 +29,10 @@ export const invoiceItemSchema = z.object({
     .int('Quantity must be a whole number')
     .min(1, 'Quantity must be at least 1'),
   price: z.number().min(0, 'Price must be >= 0'),
-  discount: z.number().min(0).max(100).optional(),
+  discount: z.number().min(0).optional(),
   subtotal: z.number().min(0).optional(),
+  unitPrice: z.number().min(0).optional(),
+  taxRateBps: z.number().int().min(0).max(10000).optional(),
 });
 
 export const invoiceSchema = z

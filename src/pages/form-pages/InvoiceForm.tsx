@@ -77,8 +77,7 @@ const InvoiceForm: React.FC = () => {
   const accountId = authUser?._id ?? authUser?.id ?? null;
   const currency = authUser?.base_currency ?? 'USD';
   const currencyDigits = useMemo(() => currencyFractionDigits(currency), [currency]);
-  const roundMoney = (amount: number) => Math.round(amount * (10 ** currencyDigits)) / (10 ** currencyDigits);
-  const formatMoney = (amount: number) => formatCurrencyAmount(amount, currency);
+  const formatMoney = (amount: number | string) => formatCurrencyAmount(amount, currency, currencyDigits);
   const draftKey = accountId ? invoiceDraftKey(accountId, invoice?._id) : null;
 
   const { data: customersData = [] } = useGetCustomersQuery();
@@ -101,6 +100,7 @@ const InvoiceForm: React.FC = () => {
     issued: invoice?.issued ? formatDate(invoice.issued) : formatDate(new Date()),
     due: invoice?.due ? formatDate(invoice.due) : formatDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)),
     notes: invoice?.notes ?? '',
+    discount: Number(invoice?.discount ?? 0),
     items:
       invoice?.items?.map((it) => ({
         ...it,
@@ -110,8 +110,9 @@ const InvoiceForm: React.FC = () => {
             : (it.item as { _id?: string; id?: string } | undefined)?._id ??
               (it.item as { _id?: string; id?: string } | undefined)?.id) ?? '',
         quantity: Number(it.quantity ?? 0),
-        price: Number(it.price ?? (it.subtotal ?? 0)),
+        price: Number(it.unitPrice ?? it.price ?? (it.subtotal ?? 0)),
         discount: Number(it.discount ?? 0),
+        taxRateBps: it.taxRateBps == null ? undefined : Number(it.taxRateBps),
       })) ?? [{ item: '', quantity: 1, price: 0, discount: 0 }],
   }), [invoice]);
 
@@ -155,6 +156,7 @@ const InvoiceForm: React.FC = () => {
           value: String(item?._id ?? item?.id ?? ''),
           label: item?.name ? `${item.name}` : String(item?._id ?? item?.id ?? ''),
           price: Number(item?.unit_price ?? item?.price ?? 0),
+          taxRateBps: Number(item?.taxRateBps ?? 0),
         }))
         .filter((i) => OBJECT_ID_REGEX.test(i.value)),
     [itemsData],
@@ -310,7 +312,27 @@ const InvoiceForm: React.FC = () => {
   }, [accountId, draftKey, reset, showStorageError]);
 
   const watchedItems = useWatch({ control, name: 'items' }) ?? [];
-  const computeTotals = useMemo(() => calculateGrandTotal(watchedItems as any, 0, currencyDigits), [watchedItems, currencyDigits]);
+  const watchedDiscount = useWatch({ control, name: 'discount' }) ?? 0;
+  const previewItems = useMemo(
+    () => watchedItems.map((line) => {
+      const selectedId = typeof line.item === 'string'
+        ? line.item
+        : String((line.item as { _id?: string; id?: string } | undefined)?._id
+          ?? (line.item as { id?: string } | undefined)?.id
+          ?? '');
+      const catalogRate = itemOptions.find((item) => item.value === selectedId)?.taxRateBps;
+      return {
+        quantity: Number(line.quantity ?? 0),
+        price: String(line.price ?? 0),
+        taxRateBps: line.taxRateBps ?? catalogRate ?? 0,
+      };
+    }),
+    [itemOptions, watchedItems],
+  );
+  const computeTotals = useMemo(
+    () => calculateGrandTotal(previewItems, String(watchedDiscount), currencyDigits),
+    [currencyDigits, previewItems, watchedDiscount],
+  );
 
   const normalizeDate = (value: string | Date) => {
     if (typeof value === 'string') return value.split('T')[0];
@@ -347,6 +369,7 @@ const InvoiceForm: React.FC = () => {
       setValue(`items.${index}.item` as const, itemId as any, { shouldDirty: true });
       setValue(`items.${index}.quantity` as const, currentQuantity as any, { shouldDirty: true });
       setValue(`items.${index}.price` as const, price as any, { shouldDirty: true });
+      setValue(`items.${index}.taxRateBps` as const, selected?.taxRateBps ?? 0, { shouldDirty: true });
     },
     [itemOptions, setValue, watch],
   );
@@ -384,6 +407,10 @@ const InvoiceForm: React.FC = () => {
           Alert.alert('Validation', 'Please add at least one valid item.');
           return;
         }
+        if (!computeTotals.isValid) {
+          Alert.alert('Validation', 'Discount cannot exceed the invoice subtotal.');
+          return;
+        }
 
         const payload = {
           ...(values._id ? { _id: values._id } : {}),
@@ -391,7 +418,7 @@ const InvoiceForm: React.FC = () => {
           issued: normalizeDate(values.issued),
           due: normalizeDate(values.due),
           items: normalizedItems,
-          discount: String(roundMoney(computeTotals.discount)),
+          discount: computeTotals.discount,
         };
 
         const outcome = await saveInvoiceWithRecovery({
@@ -440,11 +467,11 @@ const InvoiceForm: React.FC = () => {
   }, [
     accountId,
     computeTotals.discount,
+    computeTotals.isValid,
     draftKey,
     navigation,
     recoveryBlocked,
     reset,
-    roundMoney,
     upsertInvoice,
   ]);
 
@@ -568,7 +595,15 @@ const InvoiceForm: React.FC = () => {
         <FieldError message={(formState.errors.items as any)?.message ?? (formState.errors.items as any)?.root?.message} />
         {fields.map((f, i) => (
           <View key={f.id} style={styles.itemRowWrap}>
-            <InvoiceItemRow control={control} index={i} name="items" itemOptions={itemOptions} onSelectItem={handleSelectItem} formatMoney={formatMoney} />
+            <InvoiceItemRow
+              control={control}
+              index={i}
+              name="items"
+              itemOptions={itemOptions}
+              onSelectItem={handleSelectItem}
+              formatMoney={formatMoney}
+              linePreview={computeTotals.lines[i]}
+            />
             <View style={styles.rowActions}>
               <Button size="$2" onPress={() => remove(i)}>
                 <TText fontSize="$2">Remove</TText>
@@ -581,9 +616,32 @@ const InvoiceForm: React.FC = () => {
           <TText>+ Add Item</TText>
         </Button>
 
+        <View style={styles.card}>
+          <Text style={styles.label}>Invoice discount</Text>
+          <Controller
+            control={control}
+            name="discount"
+            render={({ field: { onChange, onBlur, value } }) => (
+              <TextInput
+                style={FIELD_STYLE}
+                value={value == null ? '0' : String(value)}
+                onChangeText={(text) => onChange(text === '' ? 0 : Number(text))}
+                onBlur={onBlur}
+                keyboardType="decimal-pad"
+              />
+            )}
+          />
+          {!computeTotals.isValid ? (
+            <Text style={styles.fieldError}>{computeTotals.error}</Text>
+          ) : null}
+          <FieldError message={formState.errors.discount?.message} />
+        </View>
+
         <View style={styles.totals}>
+          <Text style={styles.previewNotice}>Preview only. The server-calculated totals are final.</Text>
           <Text style={styles.totalLine}>Subtotal: {formatMoney(computeTotals.subtotal)}</Text>
           <Text style={styles.totalLine}>Discount: {formatMoney(computeTotals.discount)}</Text>
+          <Text style={styles.totalLine}>Taxable subtotal: {formatMoney(computeTotals.taxableSubtotal)}</Text>
           <Text style={styles.totalLine}>Tax: {formatMoney(computeTotals.tax)}</Text>
           <Text style={[styles.totalLine, { fontWeight: '700', fontSize: 16 }]}>Total: {formatMoney(computeTotals.total)}</Text>
         </View>
@@ -650,6 +708,7 @@ const styles = StyleSheet.create({
   rowActions: { marginTop: 8, alignItems: 'flex-end' },
   totals: { marginTop: 16, padding: 12, backgroundColor: '#f1f5f9', borderRadius: 6 },
   totalLine: { fontSize: 13, marginBottom: 4, color: '#475569' },
+  previewNotice: { fontSize: 12, marginBottom: 6, color: '#64748b' },
   footer: { padding: 10, borderTopWidth: 1, borderTopColor: 'rgba(0,0,0,0.06)', backgroundColor: '#fff' },
   saveButton: { width: '100%', backgroundColor: '#2563eb', alignItems: 'center', justifyContent: 'center' },
   saveButtonText: { color: '#fff', fontWeight: '700' },
