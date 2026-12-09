@@ -77,7 +77,7 @@ const CustomerForm: React.FC = () => {
       name: customer?.name ?? '',
       email: customer?.email ?? '',
       phone: customer?.phone ?? '',
-      address: customer?.address ?? customer?.addresses?.filter(Boolean).join(', ') ?? '',
+      address: customer?.address ?? customer?.addresses?.[0] ?? '',
     },
   });
 

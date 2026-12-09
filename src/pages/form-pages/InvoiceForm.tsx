@@ -250,7 +250,6 @@ const InvoiceForm: React.FC = () => {
       due: normalizeDate(values.due),
       items: normalizedItems,
       discount: String(roundMoney(computeTotals.discount)),
-      notes: values.notes,
     };
 
     try {

@@ -34,6 +34,7 @@ export interface Customer {
   company?: string;
   phone?: string;
   mobile?: string;
+  address?: string;
   addresses?: string[];
   createdAt?: number;
   updatedAt?: number;
