@@ -2,9 +2,8 @@ import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import { API_ENDPOINTS } from '@shared-contracts';
 import { unwrapSuccessPayload } from '@shared-api';
 import { getApiUrl } from '@config/env';
-import type { RootState } from '../index';
+import { createAuthenticatedBaseQuery } from './authenticatedBaseQuery';
 import { instrumentApiError, instrumentApiSuccess } from '../../shared/observability/apiInstrumentation';
-import { withLatencyMetric } from '../../shared/observability/performance';
 import type { Invoice, Customer, Item } from '../../types/domain';
 import type { UpsertCustomerRequest, UpsertInvoiceRequest, UpsertItemRequest } from '../../types/api';
 
@@ -18,26 +17,10 @@ const listFrom = <T>(response: unknown, key: string): T[] => {
   return Array.isArray(list) ? list as T[] : [];
 };
 
-/**
- * Base query: adds authorization header from Redux auth state.
- */
-const rawBaseQuery = fetchBaseQuery({
-  baseUrl: getApiUrl(),
-  prepareHeaders: (headers, { getState }) => {
-    const token = (getState() as RootState).auth.token;
-    if (token) {
-      headers.set('authorization', `Bearer ${token}`);
-    }
-    return headers;
-  },
-});
-
-const baseQuery: typeof rawBaseQuery = async (args, api, extraOptions) => {
-  const operation = typeof args === 'string' ? args : args.url;
-  return withLatencyMetric(`data:${operation ?? 'request'}`, () =>
-    rawBaseQuery(args, api, extraOptions),
-  );
-};
+const baseQuery = createAuthenticatedBaseQuery(
+  fetchBaseQuery({ baseUrl: getApiUrl() }),
+  'data',
+);
 
 /**
  * Data API – CRUD for invoices, customers, and items.

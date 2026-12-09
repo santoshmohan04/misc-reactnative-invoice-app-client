@@ -1,17 +1,12 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
-import type { BaseQueryApi, FetchArgs } from '@reduxjs/toolkit/query';
 import { API_ENDPOINTS } from '@shared-contracts';
-import { RefreshMutex, extractAccessToken, extractRefreshToken, unwrapSuccessPayload } from '@shared-api';
+import { extractAccessToken, extractRefreshToken, unwrapSuccessPayload } from '@shared-api';
 import { getApiUrl } from '@config/env';
-import { setCredentials, setUser, updateTokens, logout } from '../slices/authSlice';
-import type { RootState } from '../index';
+import { setCredentials, setUser, logout } from '../slices/authSlice';
+import { createAuthenticatedBaseQuery } from './authenticatedBaseQuery';
 import type { User } from '../../types';
 import type { LoginRequest, RegisterRequest, UpdateUserRequest } from '../../types/api';
 import { instrumentApiError, instrumentApiSuccess } from '../../shared/observability/apiInstrumentation';
-import { withLatencyMetric } from '../../shared/observability/performance';
-
-// Single shared mutex prevents concurrent token refresh calls
-const refreshMutex = new RefreshMutex();
 
 const isUser = (value: unknown): value is User => {
   if (!value || typeof value !== 'object') return false;
@@ -22,91 +17,10 @@ const isUser = (value: unknown): value is User => {
 const asRecord = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === 'object' ? value as Record<string, unknown> : null;
 
-/**
- * Custom base query that adds auth header and handles automatic token refresh on 401.
- */
-const baseQueryWithReauth = async (args: string | FetchArgs, api: BaseQueryApi, extraOptions: {}) => {
-  const state = api.getState() as RootState;
-  const token = state.auth.token;
-  const request: FetchArgs = typeof args === 'string' ? { url: args } : { ...args };
-  const headers = new Headers();
-  if (request.headers instanceof Headers) {
-    request.headers.forEach((value, key) => headers.set(key, value));
-  } else if (Array.isArray(request.headers)) {
-    request.headers.forEach(([key, value]) => headers.set(key, value));
-  } else if (request.headers) {
-    Object.entries(request.headers).forEach(([key, value]) => { if (value !== undefined) headers.set(key, value); });
-  }
-  if (token) {
-    headers.set('authorization', `Bearer ${token}`);
-  }
-  request.headers = headers;
-
-  const baseQuery = fetchBaseQuery({ baseUrl: getApiUrl() });
-  let result = await withLatencyMetric(`auth:${request.url}`, () =>
-    baseQuery(request, api, extraOptions),
-  );
-
-  if (result.error && 'status' in result.error && result.error.status === 401) {
-    const currentToken = (api.getState() as RootState).auth.token;
-    // A concurrent request may already have refreshed this token. Retry with
-    // the current access token before attempting another rotation.
-    const newTokens = currentToken && currentToken !== token
-      ? { token: currentToken, refreshToken: null }
-      : await refreshMutex.run(async () => {
-      const refreshState = api.getState() as RootState;
-      const refreshResult = await withLatencyMetric('auth:refresh_token', () =>
-        baseQuery(
-          {
-            url: API_ENDPOINTS.user.refreshPrimary,
-            method: 'POST',
-            body: { refresh_token: refreshState.auth.refreshToken },
-          },
-          api,
-          extraOptions,
-        ),
-      );
-
-      if (refreshResult.data) {
-        const payload = unwrapSuccessPayload(refreshResult.data);
-        const newAccessToken = extractAccessToken(undefined, payload);
-        const newRefreshToken = extractRefreshToken(undefined, payload);
-
-        if (newAccessToken) {
-          api.dispatch(
-            updateTokens({
-              access_token: newAccessToken,
-              refresh_token: newRefreshToken ?? undefined,
-            }),
-          );
-          instrumentApiSuccess('auth_refresh_success');
-          return { token: newAccessToken, refreshToken: newRefreshToken };
-        }
-      }
-
-      instrumentApiError('auth_refresh_failure', refreshResult.error ?? new Error('Token refresh failed'));
-      // A transport/server outage is not proof that a refresh token is revoked.
-      // Keep the persisted session available for cached/offline startup and retry later.
-      const refreshStatus = refreshResult.error && 'status' in refreshResult.error
-        ? refreshResult.error.status
-        : undefined;
-      if (refreshStatus === 401 || refreshStatus === 403 || (refreshResult.data && !extractAccessToken(undefined, refreshResult.data))) {
-        api.dispatch(logout());
-      }
-      return null;
-      });
-
-    if (newTokens?.token) {
-      headers.set('authorization', `Bearer ${newTokens.token}`);
-      request.headers = headers;
-      result = await withLatencyMetric(`auth:retry:${request.url}`, () =>
-        baseQuery(request, api, extraOptions),
-      );
-    }
-  }
-
-  return result;
-};
+const baseQueryWithReauth = createAuthenticatedBaseQuery(
+  fetchBaseQuery({ baseUrl: getApiUrl() }),
+  'auth',
+);
 
 export const authApi = createApi({
   reducerPath: 'authApi',
