@@ -57,6 +57,8 @@ export interface Item {
  * Invoice types
  */
 export interface InvoiceItem {
+  _id?: string;
+  clientLineKey?: string;
   description?: string;
   descriptionSnapshot?: string;
   quantity: number;

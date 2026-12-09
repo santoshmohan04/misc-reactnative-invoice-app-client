@@ -44,8 +44,9 @@ const { buildInvoiceHtml } = loadTypeScriptModule(
     './money': money,
   },
 );
-const { loadInvoiceDetail, invoiceFormValues, issuedInvoiceValues } = loadTypeScriptModule(
+const { loadInvoiceDetail, invoiceFormValues, issuedInvoiceValues, reconcileRecoveredDraft, draftDisplayTotals } = loadTypeScriptModule(
   path.join(root, 'src', 'features', 'invoices', 'utils', 'invoiceFormData.ts'),
+  { './calculations': calculations },
 );
 
 const savedDetail = () => ({
@@ -53,8 +54,8 @@ const savedDetail = () => ({
   issued: '2025-01-01', due: '2025-02-01', currency: 'KWD', currencyPrecision: 3,
   customer: { _id: 'customer-1', name: 'Updated customer' },
   items: [
-    { item: { _id: 'item-1', name: 'Updated item' }, quantity: 2, unitPrice: '99.000' },
-    { item: { _id: 'item-2', name: 'Updated item 2' }, quantity: 3, unitPrice: '88.000' },
+    { _id: 'line-1', clientLineKey: 'key-1', item: { _id: 'item-1', name: 'Updated item' }, quantity: 2, unitPrice: '99.000' },
+    { _id: 'line-2', item: { _id: 'item-2', name: 'Updated item 2' }, quantity: 3, unitPrice: '88.000' },
   ],
   discount: '0.500', total: '9.999',
   snapshot: {
@@ -81,12 +82,61 @@ test('waits for complete detail before initializing a multi-line draft', async (
   resolveDetail(savedDetail());
   const values = await result;
   assert.equal(values.discount, '0.500');
+  assert.equal(values.items[0].lineId, 'line-1');
+  assert.equal(values.items[0].clientLineKey, 'key-1');
   assert.deepEqual(values.items.map((line) => [line.item, line.quantity, line.price, line.discount, line.taxRateBps, line.description]), [
     ['item-1', 2, '1.234', '0.200', 500, 'First description'],
     ['item-2', 3, '2.345', '0.300', 0, 'Second description'],
   ]);
   await assert.rejects(loadInvoiceDetail('invoice-1', async () => ({ _id: 'invoice-1' })), /Complete invoice/);
   await assert.rejects(loadInvoiceDetail('invoice-1', async () => ({ ...savedDetail(), _id: 'other' })), /Complete invoice/);
+});
+
+test('recovery keeps local quantities and discount but uses server line prices and identities', () => {
+  const invoice = savedDetail();
+  const initial = invoiceFormValues(invoice);
+  const local = {
+    ...initial,
+    discount: '0.800',
+    items: [
+      { ...initial.items[0], price: '99.999', taxRateBps: 9999, quantity: 4, description: 'Stale' },
+      { ...initial.items[1], lineId: undefined, quantity: 5 },
+      { item: 'new-item', clientLineKey: 'new-line-key', price: '7.000', quantity: 1, taxRateBps: 0 },
+    ],
+  };
+  const restored = reconcileRecoveredDraft(invoice, local);
+  assert.equal(restored.discount, '0.800');
+  assert.equal(restored.items[0].quantity, 4);
+  assert.equal(restored.items[0].price, '1.234');
+  assert.equal(restored.items[0].taxRateBps, 500);
+  assert.equal(restored.items[0].description, 'First description');
+  assert.equal(restored.items[1].lineId, 'line-2');
+  assert.equal(restored.items[1].quantity, 5);
+  assert.equal(restored.items[2].clientLineKey, 'new-line-key');
+  assert.throws(() => reconcileRecoveredDraft(invoice, {
+    ...local, items: [{ ...local.items[0], lineId: 'removed-line' }],
+  }), /no longer exists/);
+});
+
+test('draft shows saved tax and totals until financial inputs change', () => {
+  const invoice = savedDetail();
+  invoice.items = invoice.items.slice(0, 1);
+  invoice.snapshot.items = [{
+    itemId: 'item-1', name: 'Saved', quantity: 2, unitPrice: '10.000',
+    subtotal: '20.000', discount: '1.000', taxableAmount: '19.000',
+    taxRateBps: 1000, taxAmount: '1.890', total: '20.890',
+  }];
+  invoice.snapshot.totals = {
+    subtotal: '20.000', discount: '1.000', taxableSubtotal: '19.000', tax: '1.890', total: '20.890',
+  };
+  const initial = invoiceFormValues(invoice);
+  const calculate = (items) => calculations.calculateGrandTotal(items, initial.discount, 3);
+  const unchanged = draftDisplayTotals(invoice, initial, initial.items, calculate(initial.items));
+  assert.equal(unchanged.tax, '1.890');
+  assert.equal(unchanged.total, '20.890');
+  assert.equal(unchanged.lines[0].taxAmount, '1.890');
+  const edited = [{ ...initial.items[0], quantity: 3 }];
+  assert.equal(draftDisplayTotals(invoice, initial, edited, calculate(edited)).tax, '2.900');
 });
 
 test('issued view uses saved currency, descriptions, prices and authoritative totals', () => {

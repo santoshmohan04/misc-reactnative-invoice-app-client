@@ -25,6 +25,8 @@ const moneyField = z.union([
 
 export const invoiceItemSchema = z.object({
   _id: z.string().optional(),
+  lineId: z.string().regex(OBJECT_ID).optional(),
+  clientLineKey: z.string().optional(),
   item: z
     .string({ error: 'Please select an item' })
     .regex(OBJECT_ID, 'Please select an item'),

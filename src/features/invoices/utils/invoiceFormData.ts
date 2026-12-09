@@ -1,5 +1,6 @@
 import type { Invoice as InvoiceDetail } from '../../../types/domain';
 import type { Invoice as FormValues } from '../../../types/schemas/invoice.schema';
+import { sumMoneyAmounts, type InvoiceCalculationResult } from './calculations';
 
 export async function loadInvoiceDetail(
   id: string,
@@ -42,6 +43,8 @@ export function invoiceFormValues(invoice: InvoiceDetail): FormValues {
       if (price == null) throw new Error('A saved invoice line has no unit price.');
       return {
         item,
+        lineId: line._id,
+        clientLineKey: line.clientLineKey,
         nameSnapshot: saved?.name ?? '',
         description: saved?.description ?? line.descriptionSnapshot ?? line.description ?? '',
         quantity: saved?.quantity ?? line.quantity,
@@ -50,6 +53,91 @@ export function invoiceFormValues(invoice: InvoiceDetail): FormValues {
         taxRateBps: saved?.taxRateBps ?? line.taxRateBps,
       };
     }),
+  };
+}
+
+export function reconcileRecoveredDraft(invoice: InvoiceDetail, values: FormValues): FormValues {
+  if (!values || !Array.isArray(values.items)) throw new Error('Saved draft lines are invalid.');
+  const saved = invoiceFormValues(invoice);
+  const used = new Set<number>();
+  const items = values.items.map((line) => {
+    if (!line || typeof line.item !== 'string') throw new Error('Saved draft line is invalid.');
+    let index = -1;
+    if (line.lineId) {
+      index = saved.items.findIndex((candidate) => candidate.lineId === line.lineId);
+      if (index < 0) throw new Error('A recovered line no longer exists on the server.');
+    } else if (line.clientLineKey) {
+      index = saved.items.findIndex((candidate) => candidate.clientLineKey === line.clientLineKey);
+    } else {
+      const matches = saved.items.map((candidate, i) => ({ candidate, i }))
+        .filter(({ candidate, i }) => !used.has(i) && candidate.item === line.item);
+      if (matches.length > 1) throw new Error('Recovered lines cannot be matched unambiguously.');
+      index = matches[0]?.i ?? -1;
+    }
+    if (index < 0) return line;
+    const authoritative = saved.items[index];
+    if (used.has(index) || authoritative.item !== line.item) {
+      throw new Error('Recovered line does not match the saved invoice.');
+    }
+    used.add(index);
+    return {
+      ...line,
+      lineId: authoritative.lineId,
+      clientLineKey: authoritative.clientLineKey,
+      nameSnapshot: authoritative.nameSnapshot,
+      description: authoritative.description,
+      price: authoritative.price,
+      taxRateBps: authoritative.taxRateBps,
+    };
+  });
+  return { ...values, _id: saved._id, customer: saved.customer, number: saved.number, items };
+}
+
+export function draftDisplayTotals(
+  invoice: InvoiceDetail | undefined,
+  initial: FormValues,
+  items: FormValues['items'],
+  calculated: InvoiceCalculationResult,
+): InvoiceCalculationResult {
+  const snapshot = invoice?.snapshot;
+  const totals = snapshot?.totals;
+  const lines = snapshot?.items;
+  const precision = snapshot?.currencyPrecision;
+  const amount = (value: unknown): value is string => typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value);
+  if (!calculated.isValid || !totals || !Array.isArray(lines) || typeof precision !== 'number'
+    || !Number.isInteger(precision) || precision < 0 || precision > 4
+    || items.length !== initial.items.length || lines.length !== items.length
+    || !amount(totals.subtotal) || !amount(totals.discount) || !amount(totals.taxableSubtotal)
+    || !amount(totals.tax) || !amount(totals.total)
+    || sumMoneyAmounts([totals.discount], precision) !== calculated.discount) {
+    return calculated;
+  }
+  const savedLines: InvoiceCalculationResult['lines'] = [];
+  for (let index = 0; index < items.length; index += 1) {
+    const line = items[index];
+    const original = initial.items[index];
+    const saved = lines[index];
+    if (line.item !== original.item || line.lineId !== original.lineId
+      || line.clientLineKey !== original.clientLineKey || line.quantity !== original.quantity
+      || String(line.price) !== String(original.price) || line.taxRateBps !== original.taxRateBps
+      || !saved || !amount(saved.subtotal) || !amount(saved.discount) || !amount(saved.taxableAmount)
+      || !amount(saved.taxAmount) || !amount(saved.total) || typeof saved.taxRateBps !== 'number'
+      || !Number.isInteger(saved.taxRateBps)) {
+      return calculated;
+    }
+    savedLines.push({
+      subtotal: saved.subtotal, discount: saved.discount, taxableAmount: saved.taxableAmount,
+      taxRateBps: saved.taxRateBps, taxAmount: saved.taxAmount, total: saved.total,
+    });
+  }
+  return {
+    ...calculated,
+    subtotal: totals.subtotal,
+    discount: totals.discount,
+    taxableSubtotal: totals.taxableSubtotal,
+    tax: totals.tax,
+    total: totals.total,
+    lines: savedLines,
   };
 }
 

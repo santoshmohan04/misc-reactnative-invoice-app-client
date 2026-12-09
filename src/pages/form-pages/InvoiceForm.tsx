@@ -9,7 +9,7 @@ import invoiceSchema, { type Invoice } from '../../types/schemas/invoice.schema'
 import InvoiceItemRow from '@features/invoices/components/InvoiceItemRow';
 import { useInvoiceExport } from '@features/invoices/hooks/useInvoiceExport';
 import { calculateGrandTotal } from '@features/invoices/utils/calculations';
-import { invoiceFormValues, issuedInvoiceValues, loadInvoiceDetail } from '@features/invoices/utils/invoiceFormData';
+import { draftDisplayTotals, invoiceFormValues, issuedInvoiceValues, loadInvoiceDetail, reconcileRecoveredDraft } from '@features/invoices/utils/invoiceFormData';
 import { useUpsertInvoiceMutation, useGetCustomersQuery, useGetItemsQuery, useLazyGetInvoiceQuery } from '@store/apis/dataApi';
 import Loader from '@components/Loader';
 import InnerPageHeader from '@components/InnerPageHeader';
@@ -234,7 +234,17 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
         if (draft) {
           const restoreDraft = () => {
             if (!mounted) return;
-            reset(draft.values as FormValues);
+            try {
+              const restored = invoice
+                ? reconcileRecoveredDraft(invoice, draft.values as FormValues)
+                : draft.values as FormValues;
+              reset(restored);
+            } catch {
+              setRecoveryBlocked(true);
+              setReadyDraftKey(draftKey);
+              Alert.alert('Invoice recovery needed', 'The saved draft no longer matches the server invoice. It has been retained; resolve the conflict before saving.');
+              return;
+            }
             draftId.current = draft.draftId;
             hydratedDraft.current = true;
             setReadyDraftKey(draftKey);
@@ -298,7 +308,7 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
       }
     })();
     return () => { mounted = false; };
-  }, [accountId, draftKey, reset, showStorageError]);
+  }, [accountId, draftKey, invoice, reset, showStorageError]);
 
   const watchedItems = useWatch({ control, name: 'items' }) ?? [];
   const watchedDiscount = useWatch({ control, name: 'discount' }) ?? 0;
@@ -322,6 +332,7 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
     () => calculateGrandTotal(previewItems, String(watchedDiscount), currencyDigits),
     [currencyDigits, previewItems, watchedDiscount],
   );
+  const displayedTotals = draftDisplayTotals(invoice, initialValues, watchedItems, computeTotals);
 
   const normalizeDate = (value: string | Date) => {
     if (typeof value === 'string') return value.split('T')[0];
@@ -352,7 +363,11 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
 
   const handleSelectItem = useCallback(
     (index: number, itemId: string) => {
-      if ((watch('items') ?? [])[index]?.item === itemId) return;
+      if ((watch('items') ?? [])[index]?.item === itemId) return true;
+      if (itemId && invoice && authUser?.base_currency?.toUpperCase() !== currency) {
+        Alert.alert('Currency mismatch', 'New items cannot be added while the business currency differs from this draft currency.');
+        return false;
+      }
       const selected = itemOptions.find((it) => it.value === itemId);
       const currentQuantity = Number((watch('items') ?? [])[index]?.quantity ?? 1);
       const price = selected?.price ?? 0;
@@ -362,8 +377,11 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
       setValue(`items.${index}.nameSnapshot` as const, selected?.label ?? '', { shouldDirty: true });
       setValue(`items.${index}.description` as const, selected?.description ?? '', { shouldDirty: true });
       setValue(`items.${index}.taxRateBps` as const, selected?.taxRateBps ?? 0, { shouldDirty: true });
+      setValue(`items.${index}.lineId` as const, undefined, { shouldDirty: true });
+      setValue(`items.${index}.clientLineKey` as const, itemId ? newDraftId() : undefined, { shouldDirty: true });
+      return true;
     },
-    [itemOptions, setValue, watch],
+    [authUser?.base_currency, currency, invoice, itemOptions, setValue, watch],
   );
 
   const onSubmit = useCallback(async (values: FormValues) => {
@@ -391,11 +409,15 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
           .map((it) => {
             const itemId = getItemId(it.item);
             const quantity = Number(it.quantity ?? 0);
-            return { item: itemId, quantity };
-          })
-          .filter((it) => OBJECT_ID_REGEX.test(it.item) && it.quantity > 0);
+            return {
+              item: itemId,
+              quantity,
+              ...(it.lineId ? { lineId: it.lineId } : {}),
+              ...(it.clientLineKey ? { clientLineKey: it.clientLineKey } : {}),
+            };
+          });
 
-        if (normalizedItems.length === 0) {
+        if (normalizedItems.length === 0 || normalizedItems.some((it) => !OBJECT_ID_REGEX.test(it.item) || !Number.isInteger(it.quantity) || it.quantity < 1)) {
           Alert.alert('Validation', 'Please add at least one valid item.');
           return;
         }
@@ -600,7 +622,7 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
               })()}
               onSelectItem={handleSelectItem}
               formatMoney={formatMoney}
-              linePreview={computeTotals.isValid ? computeTotals.lines[i] : undefined}
+              linePreview={displayedTotals.isValid ? displayedTotals.lines[i] : undefined}
               description={watchedItems[i]?.description}
               price={watchedItems[i]?.price}
             />
@@ -638,14 +660,14 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
         </View>
 
         <View style={styles.totals}>
-          <Text style={styles.previewNotice}>Preview only. On save, the server uses current catalogue prices, tax rates and business currency.</Text>
-          {computeTotals.isValid ? (
+          <Text style={styles.previewNotice}>Preview only. Saved lines retain their prices and tax rates; new items use current catalogue values.</Text>
+          {displayedTotals.isValid ? (
             <>
-              <Text style={styles.totalLine}>Subtotal: {formatMoney(computeTotals.subtotal)}</Text>
-              <Text style={styles.totalLine}>Discount: {formatMoney(computeTotals.discount)}</Text>
-              <Text style={styles.totalLine}>Taxable subtotal: {formatMoney(computeTotals.taxableSubtotal)}</Text>
-              <Text style={styles.totalLine}>Tax: {formatMoney(computeTotals.tax)}</Text>
-              <Text style={[styles.totalLine, { fontWeight: '700', fontSize: 16 }]}>Total: {formatMoney(computeTotals.total)}</Text>
+              <Text style={styles.totalLine}>Subtotal: {formatMoney(displayedTotals.subtotal)}</Text>
+              <Text style={styles.totalLine}>Discount: {formatMoney(displayedTotals.discount)}</Text>
+              <Text style={styles.totalLine}>Taxable subtotal: {formatMoney(displayedTotals.taxableSubtotal)}</Text>
+              <Text style={styles.totalLine}>Tax: {formatMoney(displayedTotals.tax)}</Text>
+              <Text style={[styles.totalLine, { fontWeight: '700', fontSize: 16 }]}>Total: {formatMoney(displayedTotals.total)}</Text>
             </>
           ) : null}
         </View>

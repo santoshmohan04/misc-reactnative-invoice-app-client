@@ -9,7 +9,7 @@ type Props = {
   index: number;
   name: string; // e.g. `items`
   itemOptions: Array<{ label: string; value: string; price: number | string }>;
-  onSelectItem: (index: number, itemId: string) => void;
+  onSelectItem: (index: number, itemId: string) => boolean;
   formatMoney: (value: number | string) => string;
   linePreview?: InvoiceCalculationLine;
   description?: string;
@@ -44,8 +44,7 @@ function InvoiceItemRowInner({
                   selectedValue={value ?? ''}
                   onValueChange={(itemValue) => {
                     const selected = String(itemValue ?? '');
-                    onSelectItem(index, selected);
-                    onChange(selected);
+                    if (onSelectItem(index, selected)) onChange(selected);
                   }}
                   onBlur={onBlur}
                   style={styles.picker}

@@ -98,6 +98,33 @@ test('restores a user-scoped draft after creating a new persistence instance', a
   assert.equal(restored.operation, null);
 });
 
+test('preserves stable line keys when an unresolved create is recovered after restart', async () => {
+  const storage = createMemoryStorage();
+  const first = preparePersistence(storage);
+  const draftKey = first.invoiceDraftKey(accountId);
+  const original = { ...payload, items: [{ item: 'item-1', quantity: 2, clientLineKey: 'line-stable-123' }] };
+  const calls = [];
+  const save = async (body, key) => {
+    calls.push({ body, key });
+    if (calls.length === 1) throw { status: 'FETCH_ERROR' };
+    return { invoice: { _id: 'server-invoice-1' } };
+  };
+  const options = {
+    persistence: first.persistence, draftKey, accountId, draftId: 'draft-1',
+    values: { items: original.items }, payload: original, save, onServerSaved: () => {},
+  };
+  await assert.rejects(first.saveInvoiceWithRecovery(options));
+  const restarted = preparePersistence(storage);
+  const restored = await restarted.persistence.load(draftKey, accountId);
+  assert.equal(restored.draft.values.items[0].clientLineKey, 'line-stable-123');
+  const changed = { ...original, items: [{ ...original.items[0], quantity: 3 }] };
+  await restarted.saveInvoiceWithRecovery({ ...options, persistence: restarted.persistence, payload: changed });
+  assert.equal(calls[0].key, calls[1].key);
+  assert.equal(calls[1].body.items[0].clientLineKey, 'line-stable-123');
+  assert.equal(calls[2].body.items[0].clientLineKey, 'line-stable-123');
+  assert.equal(calls[2].body.items[0].quantity, 3);
+});
+
 test('uses the same idempotency key to recover a create after client timeout', async () => {
   const storage = createMemoryStorage();
   const { persistence, invoiceDraftKey, saveInvoiceWithRecovery } = preparePersistence(storage);
