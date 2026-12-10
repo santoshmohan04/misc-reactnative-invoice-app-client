@@ -717,7 +717,7 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
 
       <View style={styles.footer}>
         <Button
-          onPress={handleSubmit(onSubmit)}
+          onPress={() => { void handleSubmit(onSubmit)(); }}
           disabled={
             isLoading ||
             isSaving ||

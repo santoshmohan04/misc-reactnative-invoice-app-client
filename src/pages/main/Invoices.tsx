@@ -123,11 +123,11 @@ const Invoices: React.FC = () => {
           ListEmptyComponent={isError
             ? <RequestErrorState onRetry={() => { void refetch(); }} />
             : isLoading || isFetching
-              ? null
+              ? undefined
               : <EmptyListPlaceHolder type="invoice" message="No invoices found. Press the plus button to add an invoice." />}
           ListFooterComponent={isError && invoicesList.length > 0
             ? <RequestErrorState onRetry={() => { void refetch(); }} />
-            : loadingMore ? <Text style={styles.loadingMore}>Loading more invoices…</Text> : null}
+            : loadingMore ? <Text style={styles.loadingMore}>Loading more invoices…</Text> : undefined}
           data={invoicesList}
           onRefresh={() => { void refetch(); }}
           refreshing={isFetching && !loadingMore}

@@ -28,11 +28,11 @@ const Logo: React.FC<LogoProps> = ({ size = 120, textSize = 22 }) => {
   );
 };
 
-interface Styles {
+type Styles = {
   container: ViewStyle;
   logo: ImageStyle;
   logoText: TextStyle;
-}
+};
 
 const styles = StyleSheet.create<Styles>({
   container: {

@@ -303,7 +303,7 @@ function SignUp() {
 
           {/* Sign Up Button */}
           <Button
-            onPress={handleSubmit(onSubmit)}
+            onPress={() => { void handleSubmit(onSubmit)(); }}
             disabled={isLoading}
             size="$5"
             backgroundColor={isLoading ? '#999' : '#27AE60'}

@@ -34,9 +34,9 @@ const Loader: React.FC<LoaderProps> = ({
   );
 };
 
-interface Styles {
+type Styles = {
   container: ViewStyle;
-}
+};
 
 const styles = StyleSheet.create<Styles>({
   container: {

@@ -133,7 +133,7 @@ const Profile: React.FC = () => {
             )}
           />
 
-          <Button onPress={handleSubmit(onSubmit)} style={styles.primaryButton}>
+          <Button onPress={() => { void handleSubmit(onSubmit)(); }} style={styles.primaryButton}>
             <TText style={styles.buttonText}>Save Profile</TText>
           </Button>
         </View>

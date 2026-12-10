@@ -2,15 +2,13 @@
   "expo": {
     "name": "InvoiceAppClient",
     "slug": "invoice-app-client",
-    "platforms": ["ios", "android"],
+    "platforms": [
+      "ios",
+      "android"
+    ],
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./src/assets/images/react-logo.png",
-    "splash": {
-      "image": "./src/assets/images/react-logo.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#1c313a"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -32,8 +30,19 @@
       }
     },
     "plugins": [
-      "@sentry/react-native/expo",
-      "@react-native-community/datetimepicker/app.plugin.js"
+      "@sentry/react-native",
+      "@react-native-community/datetimepicker",
+      "expo-font",
+      "expo-secure-store",
+      "expo-sharing",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./src/assets/images/react-logo.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#1c313a"
+        }
+      ]
     ]
   }
 }

@@ -147,7 +147,7 @@ const ItemForm: React.FC = () => {
         <View style={styles.bottomSpacer} />
       </ScrollView>
       <View style={styles.footer}>
-        <Button style={styles.saveButton} onPress={handleSubmit(onSubmit)}>
+        <Button style={styles.saveButton} onPress={() => { void handleSubmit(onSubmit)(); }}>
           <TText style={styles.saveButtonText}>Save</TText>
         </Button>
       </View>

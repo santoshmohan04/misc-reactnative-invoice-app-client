@@ -98,11 +98,11 @@ const Items: React.FC = () => {
           ListEmptyComponent={isError
             ? <RequestErrorState onRetry={() => { void refetch(); }} />
             : isLoading || isFetching
-              ? null
+              ? undefined
               : <EmptyListPlaceHolder type="item" message="No items found.\nPress the plus button to add new items." />}
           ListFooterComponent={isError && itemsList.length > 0
             ? <RequestErrorState onRetry={() => { void refetch(); }} />
-            : loadingMore ? <Text style={styles.loadingMore}>Loading more items…</Text> : null}
+            : loadingMore ? <Text style={styles.loadingMore}>Loading more items…</Text> : undefined}
           data={itemsList}
           onRefresh={() => { void refetch(); }}
           refreshing={isFetching && !loadingMore}
