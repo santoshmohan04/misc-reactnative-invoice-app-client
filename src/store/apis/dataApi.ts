@@ -14,7 +14,61 @@ const listFrom = <T>(response: unknown, key: string): T[] => {
   const payload = unwrapSuccessPayload(response);
   if (Array.isArray(payload)) return payload as T[];
   const list = objectValue(payload)?.[key];
-  return Array.isArray(list) ? list as T[] : [];
+  if (!Array.isArray(list)) {
+    throw new Error(`The API response did not contain a valid ${key} list.`);
+  }
+  return list as T[];
+};
+
+export interface ListQueryParams {
+  page?: number;
+  limit?: number;
+  skip?: number;
+  search?: string;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+  status?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface ListPagination {
+  page: number;
+  limit: number;
+  skip: number;
+  totalItems: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+}
+
+const paginationFrom = (value: unknown): ListPagination | undefined => {
+  const pagination = objectValue(value);
+  if (!pagination) return undefined;
+
+  const limit = Number(pagination.limit);
+  const skip = Number(pagination.skip ?? 0);
+  const totalItems = Number(pagination.totalItems ?? pagination.total);
+  if (!Number.isInteger(limit) || limit < 1 || !Number.isInteger(skip) || skip < 0
+    || !Number.isInteger(totalItems) || totalItems < 0) {
+    throw new Error('The API response contained invalid pagination metadata.');
+  }
+
+  const page = Number(pagination.page ?? Math.floor(skip / limit) + 1);
+  const totalPages = Number(pagination.totalPages ?? Math.ceil(totalItems / limit));
+  if (!Number.isInteger(page) || page < 1 || !Number.isInteger(totalPages) || totalPages < 0) {
+    throw new Error('The API response contained invalid pagination metadata.');
+  }
+
+  return {
+    page,
+    limit,
+    skip,
+    totalItems,
+    totalPages,
+    hasNextPage: Boolean(pagination.hasNextPage ?? pagination.hasMore),
+    hasPreviousPage: Boolean(pagination.hasPreviousPage ?? (page > 1 && totalItems > 0)),
+  };
 };
 
 const baseQuery = createAuthenticatedBaseQuery(
@@ -34,11 +88,11 @@ export const dataApi = createApi({
 
     // ── INVOICE ──────────────────────────────────────────────────────────────
 
-    getInvoices: builder.query<{ invoices: Invoice[]; pagination?: { limit: number; skip: number; total: number; hasMore: boolean } }, { limit?: number; skip?: number; search?: string; status?: string; startDate?: string; endDate?: string; sortBy?: string; sortOrder?: 'asc' | 'desc' } | void>({
-      query: (params) => ({ url: API_ENDPOINTS.invoice.all, params: params ?? { limit: 100, skip: 0 } }),
+    getInvoices: builder.query<{ invoices: Invoice[]; pagination?: ListPagination }, ListQueryParams | void>({
+      query: (params) => ({ url: API_ENDPOINTS.invoice.all, params: params ?? { page: 1, limit: 25 } }),
       transformResponse: (response: unknown) => {
         const payload = objectValue(unwrapSuccessPayload(response));
-        return { invoices: listFrom<Invoice>(response, 'invoices'), pagination: objectValue(payload?.pagination) as { limit: number; skip: number; total: number; hasMore: boolean } | undefined };
+        return { invoices: listFrom<Invoice>(response, 'invoices'), pagination: paginationFrom(payload?.pagination) };
       },
       providesTags: [{ type: 'Invoice', id: 'LIST' }],
     }),
@@ -91,9 +145,12 @@ export const dataApi = createApi({
 
     // ── CUSTOMER ─────────────────────────────────────────────────────────────
 
-    getCustomers: builder.query<Customer[], void>({
-      query: () => API_ENDPOINTS.customer.all,
-      transformResponse: (response: unknown) => listFrom<Customer>(response, 'customers'),
+    getCustomers: builder.query<{ customers: Customer[]; pagination?: ListPagination }, ListQueryParams | void>({
+      query: (params) => ({ url: API_ENDPOINTS.customer.all, params: params ?? { page: 1, limit: 50 } }),
+      transformResponse: (response: unknown) => {
+        const payload = objectValue(unwrapSuccessPayload(response));
+        return { customers: listFrom<Customer>(response, 'customers'), pagination: paginationFrom(payload?.pagination) };
+      },
       providesTags: [{ type: 'Customer', id: 'LIST' }],
     }),
 
@@ -117,9 +174,12 @@ export const dataApi = createApi({
 
     // ── ITEM ─────────────────────────────────────────────────────────────────
 
-    getItems: builder.query<Item[], void>({
-      query: () => API_ENDPOINTS.item.all,
-      transformResponse: (response: unknown) => listFrom<Item>(response, 'items'),
+    getItems: builder.query<{ items: Item[]; pagination?: ListPagination }, ListQueryParams | void>({
+      query: (params) => ({ url: API_ENDPOINTS.item.all, params: params ?? { page: 1, limit: 50 } }),
+      transformResponse: (response: unknown) => {
+        const payload = objectValue(unwrapSuccessPayload(response));
+        return { items: listFrom<Item>(response, 'items'), pagination: paginationFrom(payload?.pagination) };
+      },
       providesTags: [{ type: 'Item', id: 'LIST' }],
     }),
 

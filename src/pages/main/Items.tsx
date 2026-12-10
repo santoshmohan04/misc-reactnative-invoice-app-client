@@ -1,6 +1,7 @@
-import React from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, StyleSheet, TextInput, View } from 'react-native';
 import { Button, Text } from 'tamagui';
+import { Picker } from '@react-native-picker/picker';
 import ListView from '../../components/ListView';
 import EmptyListPlaceHolder from '../../components/EmptyListPlaceHolder';
 import Loader from '../../components/Loader';
@@ -11,31 +12,102 @@ import { useGetItemsQuery } from '../../store/apis/dataApi';
 import { useAuthUser } from '../../store/hooks';
 import type { Item } from '../../types';
 import RequestErrorState from '../../components/RequestErrorState';
+import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
+import { updatePageRecords } from '../../utils/list.utils';
 
 type ItemRecord = Item & { price?: number; description?: string };
 
 const Items: React.FC = () => {
   const user = useAuthUser();
   const currency = user?.base_currency ?? 'USD';
-  const { data: itemsData = [], isLoading, isFetching, isError, refetch } = useGetItemsQuery();
+  const [searchText, setSearchText] = useState('');
+  const [sortBy, setSortBy] = useState('name');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [page, setPage] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadMoreRequested = useRef(false);
+  const search = useDebouncedValue(searchText.trim(), 300);
+  const listKey = JSON.stringify([search, sortBy, sortOrder]);
+  const queryArgs = useMemo(() => ({
+    page,
+    limit: 25,
+    search: search || undefined,
+    sortBy,
+    sortOrder,
+  }), [page, search, sortBy, sortOrder]);
+  const { currentData, isLoading, isFetching, isError, refetch } = useGetItemsQuery(queryArgs);
+  const [loadedItems, setLoadedItems] = useState<{ key: string; items: ItemRecord[] }>({ key: '', items: [] });
 
-  const itemsList = itemsData as ItemRecord[];
+  useEffect(() => {
+    if (!currentData) return;
+    setLoadedItems((current) =>
+      updatePageRecords(current, listKey, page, currentData.items as ItemRecord[]));
+  }, [currentData, listKey, page]);
+
+  useEffect(() => {
+    if (currentData?.pagination?.page === page || isError) {
+      loadMoreRequested.current = false;
+      setLoadingMore(false);
+    }
+  }, [currentData, isError, page]);
+
+  const itemsList = loadedItems.key === listKey ? loadedItems.items : [];
+  const loadNextPage = (): void => {
+    if (isFetching || loadingMore || loadMoreRequested.current || !currentData?.pagination?.hasNextPage) return;
+    loadMoreRequested.current = true;
+    setLoadingMore(true);
+    setPage((current) => current + 1);
+  };
 
   return (
     <View style={styles.container}>
       {isLoading && <Loader />}
       <PageHeader title="Items" />
       <View style={styles.content}>
+        <View style={styles.filters}>
+          <TextInput
+            accessibilityLabel="Search items"
+            placeholder="Search item name or description"
+            value={searchText}
+            onChangeText={(value) => { setSearchText(value); setPage(1); }}
+            style={styles.search}
+          />
+          <View style={styles.filterRow}>
+            <Picker
+              accessibilityLabel="Sort items by"
+              selectedValue={sortBy}
+              onValueChange={(value) => { setSortBy(String(value)); setPage(1); }}
+              style={styles.filterPicker}
+            >
+              {['name', 'price'].map((value) => (
+                <Picker.Item key={value} label={`Sort: ${value}`} value={value} />
+              ))}
+            </Picker>
+            <Picker
+              accessibilityLabel="Item sort direction"
+              selectedValue={sortOrder}
+              onValueChange={(value) => { setSortOrder(value as 'asc' | 'desc'); setPage(1); }}
+              style={styles.directionPicker}
+            >
+              <Picker.Item label="↑" value="asc" />
+              <Picker.Item label="↓" value="desc" />
+            </Picker>
+          </View>
+        </View>
         <FlatList
-          ListEmptyComponent={isError ? <RequestErrorState onRetry={() => { void refetch(); }} /> : (
-            <EmptyListPlaceHolder
-              type="item"
-              message="No items found.\nPress the plus button to add new items."
-            />
-          )}
+          ListEmptyComponent={isError
+            ? <RequestErrorState onRetry={() => { void refetch(); }} />
+            : isLoading || isFetching
+              ? null
+              : <EmptyListPlaceHolder type="item" message="No items found.\nPress the plus button to add new items." />}
+          ListFooterComponent={isError && itemsList.length > 0
+            ? <RequestErrorState onRetry={() => { void refetch(); }} />
+            : loadingMore ? <Text style={styles.loadingMore}>Loading more items…</Text> : null}
           data={itemsList}
-          onRefresh={refetch}
-          refreshing={isFetching}
+          onRefresh={() => { void refetch(); }}
+          refreshing={isFetching && !loadingMore}
+          onEndReached={loadNextPage}
+          onEndReachedThreshold={0.4}
           renderItem={({ item }) => (
             <ListView
               title={item.name}
@@ -57,6 +129,12 @@ const Items: React.FC = () => {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { flex: 1 },
+  filters: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
+  search: { minHeight: 40, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingHorizontal: 10 },
+  filterRow: { flexDirection: 'row', alignItems: 'center' },
+  filterPicker: { flex: 1, height: 42 },
+  directionPicker: { width: 68, height: 42 },
+  loadingMore: { padding: 12, textAlign: 'center', color: '#64748b' },
   fab: {
     position: 'absolute',
     right: 16,

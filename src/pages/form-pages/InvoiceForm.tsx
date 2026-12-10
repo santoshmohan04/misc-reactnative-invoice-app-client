@@ -18,6 +18,7 @@ import { useAuthUser } from '@store/hooks';
 import { currencyFractionDigits, formatMoney as formatCurrencyAmount } from '../../utils/money';
 import type { UpsertInvoiceRequest } from '../../types/api';
 import type { Invoice as InvoiceDetail } from '../../types/domain';
+import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
 import {
   createInvoiceSaveLock,
   InvoiceDraftPersistence,
@@ -80,8 +81,18 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
   const formatMoney = (amount: number | string) => formatCurrencyAmount(amount, currency, currencyDigits);
   const draftKey = accountId ? invoiceDraftKey(accountId, invoice?._id ?? invoice?.id) : null;
 
-  const { data: customersData = [] } = useGetCustomersQuery();
-  const { data: itemsData = [] } = useGetItemsQuery();
+  const [customerSearchText, setCustomerSearchText] = useState('');
+  const [itemSearchText, setItemSearchText] = useState('');
+  const customerSearch = useDebouncedValue(customerSearchText.trim(), 300);
+  const itemSearch = useDebouncedValue(itemSearchText.trim(), 300);
+  const { currentData: customerPage } = useGetCustomersQuery({
+    page: 1, limit: 50, search: customerSearch || undefined, sortBy: 'name', sortOrder: 'asc',
+  });
+  const { currentData: itemPage } = useGetItemsQuery({
+    page: 1, limit: 50, search: itemSearch || undefined, sortBy: 'name', sortOrder: 'asc',
+  });
+  const customersData = customerPage?.customers ?? [];
+  const itemsData = itemPage?.items ?? [];
   const { print, downloadPdf } = useInvoiceExport();
 
   const formatDate = (d: unknown) => {
@@ -132,9 +143,12 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
           label: customer?.name ? `${customer.name}` : String(customer?._id ?? customer?.id ?? ''),
         }))
         .filter((c) => OBJECT_ID_REGEX.test(c.value));
-      const savedCustomer = invoice?.snapshot?.customer;
-      if (initialValues.customer && savedCustomer?.name && !options.some((option) => option.value === initialValues.customer)) {
-        options.unshift({ value: initialValues.customer, label: savedCustomer.name });
+      const savedCustomer = invoice?.snapshot?.customer ?? invoice?.issuedSnapshot?.customer;
+      if (initialValues.customer && !options.some((option) => option.value === initialValues.customer)) {
+        options.unshift({
+          value: initialValues.customer,
+          label: savedCustomer?.name ?? `Saved customer (${initialValues.customer})`,
+        });
       }
       return options;
     },
@@ -552,18 +566,27 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
             control={control}
             name="customer"
             render={({ field: { onChange, onBlur, value } }) => (
-              <View style={[styles.pickerWrap, formState.errors.customer && styles.invalid]}>
-                <Picker
-                  selectedValue={typeof value === 'string' ? value : ''}
-                  onValueChange={(selectedValue) => onChange(String(selectedValue ?? ''))}
-                  onBlur={onBlur}
-                  style={styles.picker}
-                >
-                  <Picker.Item label="Select customer" value="" />
-                  {customerOptions.map((opt) => (
-                    <Picker.Item key={opt.value} label={opt.label} value={opt.value} />
-                  ))}
-                </Picker>
+              <View>
+                <TextInput
+                  accessibilityLabel="Search customers"
+                  placeholder="Search customers"
+                  value={customerSearchText}
+                  onChangeText={setCustomerSearchText}
+                  style={styles.selectionSearch}
+                />
+                <View style={[styles.pickerWrap, formState.errors.customer && styles.invalid]}>
+                  <Picker
+                    selectedValue={typeof value === 'string' ? value : ''}
+                    onValueChange={(selectedValue) => onChange(String(selectedValue ?? ''))}
+                    onBlur={onBlur}
+                    style={styles.picker}
+                  >
+                    <Picker.Item label="Select customer" value="" />
+                    {customerOptions.map((opt) => (
+                      <Picker.Item key={opt.value} label={opt.label} value={opt.value} />
+                    ))}
+                  </Picker>
+                </View>
               </View>
             )}
           />
@@ -616,10 +639,16 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
               name="items"
               itemOptions={(() => {
                 const line = watchedItems[i];
-                if (!line?.item || !line.nameSnapshot) return itemOptions;
-                const rest = itemOptions.filter((option) => option.value !== line.item);
-                return [{ value: line.item, label: line.nameSnapshot, price: line.price }, ...rest];
+                const itemId = typeof line?.item === 'string' ? line.item : '';
+                if (!itemId || itemOptions.some((option) => option.value === itemId)) return itemOptions;
+                return [{
+                  value: itemId,
+                  label: line.nameSnapshot || `Saved item (${itemId})`,
+                  price: line.price,
+                }, ...itemOptions];
               })()}
+              itemSearch={itemSearchText}
+              onItemSearchChange={setItemSearchText}
               onSelectItem={handleSelectItem}
               formatMoney={formatMoney}
               linePreview={displayedTotals.isValid ? displayedTotals.lines[i] : undefined}
@@ -795,6 +824,14 @@ const styles = StyleSheet.create({
   scrollContent: { paddingHorizontal: 10, paddingTop: 10 },
   card: { backgroundColor: '#fff', padding: 10, marginBottom: 10, borderRadius: 6, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },
   label: { fontSize: 13, color: '#475569', marginBottom: 6 },
+  selectionSearch: {
+    minHeight: 36,
+    borderWidth: 1,
+    borderColor: 'rgba(15,23,42,0.12)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    marginBottom: 4,
+  },
   pickerWrap: {
     minHeight: 40,
     borderWidth: 1,

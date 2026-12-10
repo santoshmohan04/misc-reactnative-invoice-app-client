@@ -16,9 +16,10 @@ const selectDataApiState = (state: RootState) => state.dataApi;
 export const selectCustomersQuery = createSelector(
   [selectDataApiState],
   (dataApi) => {
-    const queryState = (dataApi as any).queries?.['getCustomers(undefined)'];
+    const queryState = Object.values((dataApi as any).queries ?? {})
+      .find((query: any) => query?.endpointName === 'getCustomers') as any;
     return {
-      data: queryState?.data ?? [],
+      data: queryState?.data?.customers ?? [],
       isLoading: queryState?.status === 'pending',
       isError: queryState?.status === 'rejected',
       error: queryState?.error,

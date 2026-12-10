@@ -1,6 +1,7 @@
-import React from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, StyleSheet, TextInput, View } from 'react-native';
 import { Button, Text } from 'tamagui';
+import { Picker } from '@react-native-picker/picker';
 import moment from 'moment';
 import ListView from '../../components/ListView';
 import EmptyListPlaceHolder from '../../components/EmptyListPlaceHolder';
@@ -13,6 +14,8 @@ import { useAuthUser } from '../../store/hooks';
 import { useInvoiceExport } from '../../features/invoices/hooks/useInvoiceExport';
 import type { Customer, Invoice } from '../../types';
 import RequestErrorState from '../../components/RequestErrorState';
+import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
+import { updatePageRecords } from '../../utils/list.utils';
 
 type InvoiceRecord = Invoice & { customer?: string };
 type CustomerRecord = Customer & { total?: number; number_invoices?: number };
@@ -22,29 +25,114 @@ const Invoices: React.FC = () => {
   const currency = user?.base_currency ?? 'USD';
   const { print, downloadPdf } = useInvoiceExport();
 
-  const { data: invoicePage, isLoading, isFetching, isError, refetch } = useGetInvoicesQuery({ limit: 100, skip: 0, sortBy: 'createdAt', sortOrder: 'desc' });
-  const { data: customersData = [] } = useGetCustomersQuery();
+  const [searchText, setSearchText] = useState('');
+  const [status, setStatus] = useState('');
+  const [sortBy, setSortBy] = useState('createdAt');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [page, setPage] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadMoreRequested = useRef(false);
+  const search = useDebouncedValue(searchText.trim(), 300);
+  const listKey = JSON.stringify([search, status, sortBy, sortOrder]);
+  const queryArgs = useMemo(() => ({
+    page,
+    limit: 25,
+    search: search || undefined,
+    status: status || undefined,
+    sortBy,
+    sortOrder,
+  }), [page, search, sortBy, sortOrder, status]);
+  const { currentData: invoicePage, isLoading, isFetching, isError, refetch } = useGetInvoicesQuery(queryArgs);
+  const { data: customersPage } = useGetCustomersQuery({ page: 1, limit: 50 });
+  const [loadedInvoices, setLoadedInvoices] = useState<{ key: string; items: InvoiceRecord[] }>({ key: '', items: [] });
 
-  const invoicesList = (invoicePage?.invoices ?? []) as InvoiceRecord[];
-  const customersList = customersData as CustomerRecord[];
+  useEffect(() => {
+    if (!invoicePage) return;
+    setLoadedInvoices((current) =>
+      updatePageRecords(current, listKey, page, invoicePage.invoices as InvoiceRecord[]));
+  }, [invoicePage, listKey, page]);
+
+  useEffect(() => {
+    if (invoicePage?.pagination?.page === page || isError) {
+      loadMoreRequested.current = false;
+      setLoadingMore(false);
+    }
+  }, [invoicePage, isError, page]);
+
+  const invoicesList = loadedInvoices.key === listKey ? loadedInvoices.items : [];
+  const customersList = (customersPage?.customers ?? []) as CustomerRecord[];
 
   const addNewInvoice = (): void => Actions.invoiceForm({ invoice: null });
+  const loadNextPage = (): void => {
+    if (isFetching || loadingMore || loadMoreRequested.current || !invoicePage?.pagination?.hasNextPage) return;
+    loadMoreRequested.current = true;
+    setLoadingMore(true);
+    setPage((current) => current + 1);
+  };
 
   return (
     <View style={styles.container}>
       {isLoading && <Loader />}
       <PageHeader title="Invoices" />
       <View style={styles.content}>
+        <View style={styles.filters}>
+          <TextInput
+            accessibilityLabel="Search invoices"
+            placeholder="Search invoice or customer"
+            value={searchText}
+            onChangeText={(value) => {
+              setSearchText(value);
+              setPage(1);
+            }}
+            style={styles.search}
+          />
+          <View style={styles.filterRow}>
+            <Picker
+              accessibilityLabel="Filter invoice status"
+              selectedValue={status}
+              onValueChange={(value) => { setStatus(String(value)); setPage(1); }}
+              style={styles.filterPicker}
+            >
+              <Picker.Item label="All statuses" value="" />
+              {['draft', 'issued', 'paid', 'void', 'archived'].map((value) => (
+                <Picker.Item key={value} label={value} value={value} />
+              ))}
+            </Picker>
+            <Picker
+              accessibilityLabel="Sort invoices by"
+              selectedValue={sortBy}
+              onValueChange={(value) => { setSortBy(String(value)); setPage(1); }}
+              style={styles.filterPicker}
+            >
+              {['createdAt', 'issued', 'due', 'number', 'total'].map((value) => (
+                <Picker.Item key={value} label={`Sort: ${value}`} value={value} />
+              ))}
+            </Picker>
+            <Picker
+              accessibilityLabel="Invoice sort direction"
+              selectedValue={sortOrder}
+              onValueChange={(value) => { setSortOrder(value as 'asc' | 'desc'); setPage(1); }}
+              style={styles.directionPicker}
+            >
+              <Picker.Item label="↓" value="desc" />
+              <Picker.Item label="↑" value="asc" />
+            </Picker>
+          </View>
+        </View>
         <FlatList
-          ListEmptyComponent={isError ? <RequestErrorState onRetry={() => { void refetch(); }} /> : (
-            <EmptyListPlaceHolder
-              type="invoice"
-              message="No invoices found. Press the plus button to add an invoice."
-            />
-          )}
+          ListEmptyComponent={isError
+            ? <RequestErrorState onRetry={() => { void refetch(); }} />
+            : isLoading || isFetching
+              ? null
+              : <EmptyListPlaceHolder type="invoice" message="No invoices found. Press the plus button to add an invoice." />}
+          ListFooterComponent={isError && invoicesList.length > 0
+            ? <RequestErrorState onRetry={() => { void refetch(); }} />
+            : loadingMore ? <Text style={styles.loadingMore}>Loading more invoices…</Text> : null}
           data={invoicesList}
-          onRefresh={refetch}
-          refreshing={isFetching}
+          onRefresh={() => { void refetch(); }}
+          refreshing={isFetching && !loadingMore}
+          onEndReached={loadNextPage}
+          onEndReachedThreshold={0.4}
           renderItem={({ item: invoice }) => (
             <ListView
               title={((typeof invoice.customer === 'object' ? invoice.customer : customersList.find((c) => c._id === invoice.customer)) || {}).name}
@@ -71,6 +159,12 @@ const Invoices: React.FC = () => {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { flex: 1 },
+  filters: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
+  search: { minHeight: 40, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingHorizontal: 10 },
+  filterRow: { flexDirection: 'row', alignItems: 'center' },
+  filterPicker: { flex: 1, height: 42 },
+  directionPicker: { width: 68, height: 42 },
+  loadingMore: { padding: 12, textAlign: 'center', color: '#64748b' },
   fab: {
     position: 'absolute',
     right: 16,

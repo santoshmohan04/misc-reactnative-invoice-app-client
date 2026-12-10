@@ -31,9 +31,9 @@ const MainPageHeader: React.FC<MainPageHeaderProps> = ({ title = '' }) => {
   const token = useAuthToken();
 
   // RTK Query hooks for data
-  const invoicesQuery = useGetInvoicesQuery();
-  const customersQuery = useGetCustomersQuery();
-  const itemsQuery = useGetItemsQuery();
+  const invoicesQuery = useGetInvoicesQuery({ page: 1, limit: 25, sortBy: 'createdAt', sortOrder: 'desc' });
+  const customersQuery = useGetCustomersQuery({ page: 1, limit: 25, sortBy: 'name', sortOrder: 'asc' });
+  const itemsQuery = useGetItemsQuery({ page: 1, limit: 25, sortBy: 'name', sortOrder: 'asc' });
   const userQuery = useGetCurrentUserQuery(undefined, { skip: !token });
 
   /**

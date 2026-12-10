@@ -9,6 +9,8 @@ type Props = {
   index: number;
   name: string; // e.g. `items`
   itemOptions: Array<{ label: string; value: string; price: number | string }>;
+  itemSearch: string;
+  onItemSearchChange: (value: string) => void;
   onSelectItem: (index: number, itemId: string) => boolean;
   formatMoney: (value: number | string) => string;
   linePreview?: InvoiceCalculationLine;
@@ -22,6 +24,8 @@ function InvoiceItemRowInner({
   index,
   name,
   itemOptions,
+  itemSearch,
+  onItemSearchChange,
   onSelectItem,
   formatMoney,
   linePreview,
@@ -33,6 +37,13 @@ function InvoiceItemRowInner({
     <View style={styles.row}>
       <View style={styles.colLarge}>
         <Text style={styles.label}>Item</Text>
+        <TextInput
+          accessibilityLabel="Search catalogue items"
+          placeholder="Search catalogue"
+          value={itemSearch}
+          onChangeText={onItemSearchChange}
+          style={styles.search}
+        />
         <Controller
           control={control}
           name={`${prefix}.item` as any}
@@ -113,6 +124,14 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(15,23,42,0.12)',
     borderRadius: 6,
     paddingHorizontal: 8,
+  },
+  search: {
+    minHeight: 36,
+    borderWidth: 1,
+    borderColor: 'rgba(15,23,42,0.12)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    marginBottom: 4,
   },
   pickerWrap: {
     minHeight: 40,
