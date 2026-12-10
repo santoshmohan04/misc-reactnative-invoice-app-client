@@ -35,6 +35,8 @@ Commands:
 
 Keep `react-dom` aligned with `react`, and `promise` aligned with React Native's version: Tamagui and Sentry import them during native bundling.
 
+Invoice line descriptions are read-only catalogue snapshots, not editable per invoice. New lines use the selected item's current description; saved draft lines retain their captured description, and issued invoices retain their frozen snapshots. Edit the catalogue item before adding a new line to use a different description.
+
 ## Structure
 
 - `src/` — screens, components, features, state, shared logic, and configuration.
