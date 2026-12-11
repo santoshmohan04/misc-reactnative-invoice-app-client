@@ -10,6 +10,7 @@ export function useListRefresh(
 ) {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const refreshRequested = useRef(false);
   const refetchRef = useRef(refetch);
   refetchRef.current = refetch;
 
@@ -17,9 +18,15 @@ export function useListRefresh(
     if (!refreshing || page !== 1 || !searchSettled) return;
     let active = true;
     void Promise.resolve(refetchRef.current()).then(
-      () => { if (active) setRefreshing(false); },
+      () => {
+        if (active) {
+          refreshRequested.current = false;
+          setRefreshing(false);
+        }
+      },
       (error: unknown) => {
         if (active) {
+          refreshRequested.current = false;
           setRefreshing(false);
           console.error('List refresh failed', error);
         }
@@ -29,6 +36,8 @@ export function useListRefresh(
   }, [listKey, page, refreshing, refreshVersion, searchSettled]);
 
   const refresh = () => {
+    if (refreshRequested.current) return;
+    refreshRequested.current = true;
     clear();
     setPage(1);
     setRefreshing(true);

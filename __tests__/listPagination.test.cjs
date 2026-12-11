@@ -15,7 +15,7 @@ const { outputText } = ts.transpileModule(source, {
 });
 const loaded = { exports: {} };
 new Function('require', 'module', 'exports', outputText)(require, loaded, loaded.exports);
-const { updatePageRecords, canLoadNextInvoicePage } = loaded.exports;
+const { updatePageRecords, canLoadNextInvoicePage, ensureSelectedOption } = loaded.exports;
 
 test('appends pages without duplicate IDs and keeps the latest returned entity', () => {
   const firstPage = updatePageRecords(
@@ -51,6 +51,15 @@ test('never requests an unsupported invoice page even with older server metadata
   assert.equal(canLoadNextInvoicePage(401, 25, true), false);
   assert.equal(canLoadNextInvoicePage(10000, 1, true), false);
   assert.equal(canLoadNextInvoicePage(1, 25, false), false);
+});
+
+test('preserves selected customer option when the current search page changes', () => {
+  const selected = { value: 'customer-outside-search', label: 'Selected Customer' };
+  assert.deepEqual(ensureSelectedOption([{ value: 'other', label: 'Other' }], selected), [
+    selected,
+    { value: 'other', label: 'Other' },
+  ]);
+  assert.deepEqual(ensureSelectedOption([selected], selected), [selected]);
 });
 
 function refreshHarness(initial) {
@@ -155,4 +164,25 @@ test('refresh waits for the current search and ignores completion of an older qu
   await current.promise;
   await Promise.resolve();
   assert.equal(harness.render().refreshing, false);
+});
+
+test('repeated refresh gestures while a refresh is pending do not trigger duplicate refetches', async () => {
+  const pending = deferred();
+  let calls = 0;
+  const harness = refreshHarness({
+    page: 1, key: 'search=all;sort=asc', searchSettled: true,
+    clear: () => {},
+    refetch: () => { calls += 1; return pending.promise; },
+  });
+  const actions = harness.render();
+  actions.refresh();
+  harness.render().refresh();
+  harness.render().refresh();
+  assert.equal(calls, 1);
+  pending.resolve();
+  await pending.promise;
+  await Promise.resolve();
+  harness.render().refresh();
+  harness.render();
+  assert.equal(calls, 2);
 });

@@ -34,6 +34,14 @@ export interface KeyedPageRecords<T> {
   items: T[];
 }
 
+export function ensureSelectedOption<T extends { value: string }>(
+  options: T[],
+  selected: T | null,
+): T[] {
+  if (!selected || options.some((option) => option.value === selected.value)) return options;
+  return [selected, ...options];
+}
+
 export function canLoadNextInvoicePage(page: number, limit: number, hasNextPage: boolean): boolean {
   return hasNextPage && page < 10000 && page * limit <= 10000;
 }

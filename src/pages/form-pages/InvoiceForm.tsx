@@ -19,6 +19,7 @@ import { currencyFractionDigits, formatMoney as formatCurrencyAmount } from '../
 import type { UpsertInvoiceRequest } from '../../types/api';
 import type { Invoice as InvoiceDetail } from '../../types/domain';
 import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
+import { ensureSelectedOption } from '../../utils/list.utils';
 import {
   createInvoiceSaveLock,
   InvoiceDraftPersistence,
@@ -83,6 +84,7 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
 
   const [customerSearchText, setCustomerSearchText] = useState('');
   const [itemSearchText, setItemSearchText] = useState('');
+  const [retainedCustomerOption, setRetainedCustomerOption] = useState<{ value: string; label: string } | null>(null);
   const customerSearch = useDebouncedValue(customerSearchText.trim(), 300);
   const itemSearch = useDebouncedValue(itemSearchText.trim(), 300);
   const { currentData: customerPage } = useGetCustomersQuery({
@@ -143,16 +145,19 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
           label: customer?.name ? `${customer.name}` : String(customer?._id ?? customer?.id ?? ''),
         }))
         .filter((c) => OBJECT_ID_REGEX.test(c.value));
+      const selectedCustomerId = watch('customer');
       const savedCustomer = invoice?.snapshot?.customer ?? invoice?.issuedSnapshot?.customer;
-      if (initialValues.customer && !options.some((option) => option.value === initialValues.customer)) {
-        options.unshift({
-          value: initialValues.customer,
-          label: savedCustomer?.name ?? `Saved customer (${initialValues.customer})`,
-        });
-      }
-      return options;
+      const selected = typeof selectedCustomerId === 'string' && OBJECT_ID_REGEX.test(selectedCustomerId)
+        ? retainedCustomerOption?.value === selectedCustomerId
+          ? retainedCustomerOption
+          : {
+            value: selectedCustomerId,
+            label: savedCustomer?.name ?? `Saved customer (${selectedCustomerId})`,
+          }
+        : null;
+      return ensureSelectedOption(options, selected);
     },
-    [customersData, initialValues.customer, invoice],
+    [customersData, invoice, retainedCustomerOption, watch],
   );
 
   const itemOptions = useMemo(
@@ -577,7 +582,11 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
                 <View style={[styles.pickerWrap, formState.errors.customer && styles.invalid]}>
                   <Picker
                     selectedValue={typeof value === 'string' ? value : ''}
-                    onValueChange={(selectedValue) => onChange(String(selectedValue ?? ''))}
+                    onValueChange={(selectedValue) => {
+                      const customerId = String(selectedValue ?? '');
+                      setRetainedCustomerOption(customerOptions.find((option) => option.value === customerId) ?? null);
+                      onChange(customerId);
+                    }}
                     onBlur={onBlur}
                     style={styles.picker}
                   >
