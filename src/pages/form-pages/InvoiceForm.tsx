@@ -1,23 +1,38 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { Button, Text as TText } from 'tamagui';
 import { useForm, useFieldArray, Controller, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute, CommonActions } from '@react-navigation/native';
 import invoiceSchema, { type Invoice } from '../../types/schemas/invoice.schema';
 import InvoiceItemRow from '@features/invoices/components/InvoiceItemRow';
 import { useInvoiceExport } from '@features/invoices/hooks/useInvoiceExport';
 import { calculateGrandTotal } from '@features/invoices/utils/calculations';
-import { useUpsertInvoiceMutation, useGetCustomersQuery, useGetItemsQuery } from '@store/apis/dataApi';
+import { draftDisplayTotals, invoiceFormValues, issuedInvoiceValues, loadInvoiceDetail, reconcileRecoveredDraft } from '@features/invoices/utils/invoiceFormData';
+import { useUpsertInvoiceMutation, useGetCustomersQuery, useGetItemsQuery, useLazyGetInvoiceQuery } from '@store/apis/dataApi';
 import Loader from '@components/Loader';
 import InnerPageHeader from '@components/InnerPageHeader';
+import RequestErrorState from '@components/RequestErrorState';
 import { useAuthUser } from '@store/hooks';
 import { currencyFractionDigits, formatMoney as formatCurrencyAmount } from '../../utils/money';
+import type { UpsertInvoiceRequest } from '../../types/api';
+import type { Invoice as InvoiceDetail } from '../../types/domain';
+import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
+import { ensureSelectedOption } from '../../utils/list.utils';
+import {
+  createInvoiceSaveLock,
+  InvoiceDraftPersistence,
+  invoiceDraftKey,
+  saveInvoiceWithRecovery,
+} from '@features/invoices/utils/invoiceDraftPersistence';
 
-const DRAFT_VERSION = 1;
-const DRAFT_KEY = (accountId: string, id?: string) => `invoice_draft:v${DRAFT_VERSION}:${accountId}:${id ?? 'new'}`;
+type InvoiceSavePayload = Omit<
+  UpsertInvoiceRequest,
+  'number' | 'payment' | 'subtotal' | 'total' | 'discount'
+> & { discount: string };
+
+const draftPersistence = new InvoiceDraftPersistence<InvoiceSavePayload>();
 const FIELD_STYLE = {
   minHeight: 40,
   borderWidth: 1,
@@ -32,8 +47,12 @@ const FIELD_STYLE = {
 type FormValues = Invoice & { issued: string | Date; due: string | Date };
 const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
 
-const generateOperationKey = () => `invoice-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`;
 const newDraftId = () => `draft-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+
 const messageFromError = (error: unknown): string | undefined => {
   if (!error || typeof error !== 'object' || !('data' in error)) return undefined;
   const data = error.data;
@@ -42,27 +61,40 @@ const messageFromError = (error: unknown): string | undefined => {
     : undefined;
 };
 
+const invoiceFromResponse = (response: unknown): Record<string, unknown> | null => {
+  const root = asRecord(response);
+  const data = asRecord(root?.data);
+  return asRecord(root?.invoice) ?? asRecord(data?.invoice) ?? data ?? root;
+};
+
 const FieldError: React.FC<{ message?: string }> = ({ message }) =>
   message ? <Text style={styles.fieldError}>{message}</Text> : null;
 
-const InvoiceForm: React.FC = () => {
+const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) => {
   const navigation = useNavigation();
-  const route = useRoute();
-  const routeParams = (route.params as { invoice?: Invoice } | undefined) ?? {};
-  const invoice = routeParams.invoice as Invoice | undefined;
-  const isEditMode = Boolean(invoice?._id);
-  const invoiceStatus = (invoice as (Invoice & { status?: string }) | undefined)?.status;
+  const isEditMode = Boolean(invoice?._id ?? invoice?.id);
+  const invoiceStatus = invoice?.status;
   const isEditable = !invoice || !invoiceStatus || invoiceStatus === 'draft';
   const authUser = useAuthUser();
-  const accountId = authUser?._id ?? authUser?.id ?? 'unknown';
-  const currency = authUser?.base_currency ?? 'USD';
-  const currencyDigits = useMemo(() => currencyFractionDigits(currency), [currency]);
-  const roundMoney = (amount: number) => Math.round(amount * (10 ** currencyDigits)) / (10 ** currencyDigits);
-  const formatMoney = (amount: number) => formatCurrencyAmount(amount, currency);
-  const draftKey = DRAFT_KEY(accountId, invoice?._id);
+  const accountId = authUser?._id ?? authUser?.id ?? null;
+  const currency = invoice?.snapshot?.currency ?? invoice?.currency ?? authUser?.base_currency ?? 'USD';
+  const currencyDigits = invoice?.snapshot?.currencyPrecision ?? invoice?.currencyPrecision ?? currencyFractionDigits(currency);
+  const formatMoney = (amount: number | string) => formatCurrencyAmount(amount, currency, currencyDigits);
+  const draftKey = accountId ? invoiceDraftKey(accountId, invoice?._id ?? invoice?.id) : null;
 
-  const { data: customersData = [] } = useGetCustomersQuery();
-  const { data: itemsData = [] } = useGetItemsQuery();
+  const [customerSearchText, setCustomerSearchText] = useState('');
+  const [itemSearchText, setItemSearchText] = useState('');
+  const [retainedCustomerOption, setRetainedCustomerOption] = useState<{ value: string; label: string } | null>(null);
+  const customerSearch = useDebouncedValue(customerSearchText.trim(), 300);
+  const itemSearch = useDebouncedValue(itemSearchText.trim(), 300);
+  const { currentData: customerPage } = useGetCustomersQuery({
+    page: 1, limit: 50, search: customerSearch || undefined, sortBy: 'name', sortOrder: 'asc',
+  });
+  const { currentData: itemPage } = useGetItemsQuery({
+    page: 1, limit: 50, search: itemSearch || undefined, sortBy: 'name', sortOrder: 'asc',
+  });
+  const customersData = customerPage?.customers ?? [];
+  const itemsData = itemPage?.items ?? [];
   const { print, downloadPdf } = useInvoiceExport();
 
   const formatDate = (d: unknown) => {
@@ -73,26 +105,14 @@ const InvoiceForm: React.FC = () => {
       : '';
   };
 
-  const initialValues = useMemo<FormValues>(() => ({
-    _id: invoice?._id,
-    customer:
-      (typeof invoice?.customer === 'string' ? invoice.customer : (invoice?.customer as { _id?: string } | undefined)?._id) ?? '',
-    number: invoice?.number ?? 'Assigned when saved',
-    issued: invoice?.issued ? formatDate(invoice.issued) : formatDate(new Date()),
-    due: invoice?.due ? formatDate(invoice.due) : formatDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)),
-    notes: invoice?.notes ?? '',
-    items:
-      invoice?.items?.map((it) => ({
-        ...it,
-        item:
-          (typeof it.item === 'string'
-            ? it.item
-            : (it.item as { _id?: string; id?: string } | undefined)?._id ??
-              (it.item as { _id?: string; id?: string } | undefined)?.id) ?? '',
-        quantity: Number(it.quantity ?? 0),
-        price: Number(it.price ?? (it.subtotal ?? 0)),
-        discount: Number(it.discount ?? 0),
-      })) ?? [{ item: '', quantity: 1, price: 0, discount: 0 }],
+  const initialValues = useMemo<FormValues>(() => invoice ? invoiceFormValues(invoice) : ({
+    customer: '',
+    number: 'Assigned when saved',
+    issued: formatDate(new Date()),
+    due: formatDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)),
+    notes: '',
+    discount: 0,
+    items: [{ item: '', quantity: 1, price: 0, discount: 0 }],
   }), [invoice]);
 
   const { control, handleSubmit, watch, reset, setValue, formState } = useForm<FormValues>({
@@ -103,17 +123,41 @@ const InvoiceForm: React.FC = () => {
 
   const { fields, append, remove } = useFieldArray({ control, name: 'items' });
   const [upsertInvoice, { isLoading }] = useUpsertInvoiceMutation();
+  const [isSaving, setIsSaving] = useState(false);
+  const [recoveryBlocked, setRecoveryBlocked] = useState(false);
+  const [readyDraftKey, setReadyDraftKey] = useState<string | null>(null);
   const draftId = useRef(newDraftId());
+  const saveLock = useRef(createInvoiceSaveLock()).current;
+  const storageAlertShown = useRef(false);
+  const draftFinalized = useRef(false);
+
+  const showStorageError = useCallback((message: string) => {
+    if (storageAlertShown.current) return;
+    storageAlertShown.current = true;
+    Alert.alert('Draft storage unavailable', message);
+  }, []);
 
   const customerOptions = useMemo(
-    () =>
-      customersData
+    () => {
+      const options = customersData
         .map((customer: any) => ({
           value: String(customer?._id ?? customer?.id ?? ''),
           label: customer?.name ? `${customer.name}` : String(customer?._id ?? customer?.id ?? ''),
         }))
-        .filter((c) => OBJECT_ID_REGEX.test(c.value)),
-    [customersData],
+        .filter((c) => OBJECT_ID_REGEX.test(c.value));
+      const selectedCustomerId = watch('customer');
+      const savedCustomer = invoice?.snapshot?.customer ?? invoice?.issuedSnapshot?.customer;
+      const selected = typeof selectedCustomerId === 'string' && OBJECT_ID_REGEX.test(selectedCustomerId)
+        ? retainedCustomerOption?.value === selectedCustomerId
+          ? retainedCustomerOption
+          : {
+            value: selectedCustomerId,
+            label: savedCustomer?.name ?? `Saved customer (${selectedCustomerId})`,
+          }
+        : null;
+      return ensureSelectedOption(options, selected);
+    },
+    [customersData, invoice, retainedCustomerOption, watch],
   );
 
   const itemOptions = useMemo(
@@ -122,15 +166,13 @@ const InvoiceForm: React.FC = () => {
         .map((item: any) => ({
           value: String(item?._id ?? item?.id ?? ''),
           label: item?.name ? `${item.name}` : String(item?._id ?? item?.id ?? ''),
-          price: Number(item?.unit_price ?? item?.price ?? 0),
+          price: item?.unit_price ?? item?.price ?? 0,
+          description: item?.description ?? '',
+          taxRateBps: Number(item?.taxRateBps ?? 0),
         }))
         .filter((i) => OBJECT_ID_REGEX.test(i.value)),
     [itemsData],
   );
-
-  useEffect(() => {
-    reset(initialValues);
-  }, [initialValues, reset]);
 
   // Autosave draft
   const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -139,50 +181,177 @@ const InvoiceForm: React.FC = () => {
   const watchAll = watch();
   useEffect(() => {
     if (saveTimeout.current) clearTimeout(saveTimeout.current);
+    if (!draftKey || !accountId || !hydratedDraft.current || draftFinalized.current || recoveryBlocked) {
+      return () => {
+        if (saveTimeout.current) clearTimeout(saveTimeout.current);
+      };
+    }
     saveTimeout.current = setTimeout(async () => {
+      if (!draftKey || !accountId || !hydratedDraft.current || draftFinalized.current || recoveryBlocked) {
+        return;
+      }
       try {
-        if (!hydratedDraft.current) return;
-        await AsyncStorage.setItem(draftKey, JSON.stringify({ version: DRAFT_VERSION, draftId: draftId.current, values: watchAll }));
-      } catch (e) {
-        // ignore
+        await draftPersistence.saveDraft(draftKey, {
+          version: 1,
+          accountId,
+          draftId: draftId.current,
+          values: watchAll,
+        });
+        storageAlertShown.current = false;
+      } catch {
+        showStorageError('Your invoice draft could not be saved. Check device storage before leaving this form.');
       }
     }, 800);
     return () => {
       if (saveTimeout.current) clearTimeout(saveTimeout.current);
     };
-  }, [watchAll, draftKey]);
+  }, [accountId, draftKey, recoveryBlocked, showStorageError, watchAll]);
 
   // restore draft
   useEffect(() => {
     let mounted = true;
     hydratedDraft.current = false;
+    draftFinalized.current = false;
+    storageAlertShown.current = false;
+    setRecoveryBlocked(false);
+    if (!draftKey || !accountId) {
+      setReadyDraftKey(null);
+      return () => { mounted = false; };
+    }
     (async () => {
       try {
-        const raw = await AsyncStorage.getItem(draftKey);
-        if (raw && mounted) {
-          const parsed = JSON.parse(raw);
-          if (parsed?.version === DRAFT_VERSION && parsed.values) {
-            Alert.alert('Draft found', 'Restore your saved invoice draft?', [
-              { text: 'Discard', style: 'destructive', onPress: () => { if (saveTimeout.current) clearTimeout(saveTimeout.current); void AsyncStorage.removeItem(draftKey); hydratedDraft.current = true; } },
-              { text: 'Restore', onPress: () => { reset(parsed.values); draftId.current = parsed.draftId ?? draftId.current; hydratedDraft.current = true; } },
-            ]);
-          } else {
-            await AsyncStorage.removeItem(draftKey);
+        const { draft, operation } = await draftPersistence.load(draftKey, accountId);
+        if (!mounted) return;
+
+        if (operation?.completed) {
+          draftFinalized.current = true;
+          const cleanupError = await draftPersistence.cleanupCompleted(draftKey);
+          if (!mounted) return;
+          if (cleanupError) {
+            setRecoveryBlocked(true);
+            showStorageError('An invoice was already saved, but its local recovery data could not be cleared. Resolve the storage issue before creating another invoice.');
+          } else if (draft) {
+            Alert.alert('Invoice already saved', 'This saved draft was already submitted. Its recovery record has been cleared.');
+          }
+          hydratedDraft.current = true;
+          setReadyDraftKey(draftKey);
+          return;
+        }
+
+        if (operation && !draft) {
+          setRecoveryBlocked(true);
+          draftFinalized.current = true;
+          hydratedDraft.current = true;
+          setReadyDraftKey(draftKey);
+          Alert.alert(
+            'Invoice recovery needed',
+            'A previous invoice save is unresolved, but its form draft is missing. Do not start another invoice until the previous save is recovered.',
+          );
+          return;
+        }
+
+        if (draft) {
+          const restoreDraft = () => {
+            if (!mounted) return;
+            try {
+              const restored = invoice
+                ? reconcileRecoveredDraft(invoice, draft.values as FormValues)
+                : draft.values as FormValues;
+              reset(restored);
+            } catch {
+              setRecoveryBlocked(true);
+              setReadyDraftKey(draftKey);
+              Alert.alert('Invoice recovery needed', 'The saved draft no longer matches the server invoice. It has been retained; resolve the conflict before saving.');
+              return;
+            }
+            draftId.current = draft.draftId;
             hydratedDraft.current = true;
+            setReadyDraftKey(draftKey);
+          };
+          if (operation) {
+            Alert.alert(
+              'Invoice save interrupted',
+              'Recovering reuses the saved request key to find the same server invoice and avoid creating a duplicate.',
+              [
+                {
+                  text: 'Not now',
+                  style: 'cancel',
+                  onPress: () => {
+                    setRecoveryBlocked(true);
+                    setReadyDraftKey(draftKey);
+                  },
+                },
+                {
+                  text: 'Recover invoice',
+                  onPress: restoreDraft,
+                },
+              ],
+            );
+          } else {
+            Alert.alert('Draft found', 'Restore your saved invoice draft?', [
+              {
+                text: 'Discard',
+                style: 'destructive',
+                onPress: () => {
+                  void draftPersistence.discard(draftKey).then((discarded) => {
+                    if (!mounted) return;
+                    if (!discarded) {
+                      Alert.alert('Invoice recovery needed', 'This draft has an unresolved save and cannot be discarded safely.');
+                      setRecoveryBlocked(true);
+                      return;
+                    }
+                    hydratedDraft.current = true;
+                    setReadyDraftKey(draftKey);
+                  }).catch(() => {
+                    if (!mounted) return;
+                    showStorageError('The saved invoice draft could not be discarded. It has been retained.');
+                    setRecoveryBlocked(true);
+                    setReadyDraftKey(draftKey);
+                  });
+                },
+              },
+              { text: 'Restore', onPress: restoreDraft },
+            ]);
           }
         } else {
           hydratedDraft.current = true;
+          setReadyDraftKey(draftKey);
         }
-      } catch (e) {
-        // ignore
+      } catch {
+        if (!mounted) return;
         hydratedDraft.current = true;
+        draftFinalized.current = true;
+        setRecoveryBlocked(true);
+        setReadyDraftKey(draftKey);
+        showStorageError('The saved invoice draft or recovery record could not be read. It has been retained to prevent data loss or a duplicate invoice.');
       }
     })();
     return () => { mounted = false; };
-  }, [draftKey, isEditMode, reset]);
+  }, [accountId, draftKey, invoice, reset, showStorageError]);
 
   const watchedItems = useWatch({ control, name: 'items' }) ?? [];
-  const computeTotals = useMemo(() => calculateGrandTotal(watchedItems as any, 0, currencyDigits), [watchedItems, currencyDigits]);
+  const watchedDiscount = useWatch({ control, name: 'discount' }) ?? 0;
+  const previewItems = useMemo(
+    () => watchedItems.map((line) => {
+      const selectedId = typeof line.item === 'string'
+        ? line.item
+        : String((line.item as { _id?: string; id?: string } | undefined)?._id
+          ?? (line.item as { id?: string } | undefined)?.id
+          ?? '');
+      const catalogRate = itemOptions.find((item) => item.value === selectedId)?.taxRateBps;
+      return {
+        quantity: Number(line.quantity ?? 0),
+        price: String(line.price ?? 0),
+        taxRateBps: line.taxRateBps ?? (invoice ? Number.NaN : catalogRate ?? 0),
+      };
+    }),
+    [invoice, itemOptions, watchedItems],
+  );
+  const computeTotals = useMemo(
+    () => calculateGrandTotal(previewItems, String(watchedDiscount), currencyDigits),
+    [currencyDigits, previewItems, watchedDiscount],
+  );
+  const displayedTotals = draftDisplayTotals(invoice, initialValues, watchedItems, computeTotals);
 
   const normalizeDate = (value: string | Date) => {
     if (typeof value === 'string') return value.split('T')[0];
@@ -213,77 +382,132 @@ const InvoiceForm: React.FC = () => {
 
   const handleSelectItem = useCallback(
     (index: number, itemId: string) => {
+      if ((watch('items') ?? [])[index]?.item === itemId) return true;
+      if (itemId && invoice && authUser?.base_currency?.toUpperCase() !== currency) {
+        Alert.alert('Currency mismatch', 'New items cannot be added while the business currency differs from this draft currency.');
+        return false;
+      }
       const selected = itemOptions.find((it) => it.value === itemId);
       const currentQuantity = Number((watch('items') ?? [])[index]?.quantity ?? 1);
-      const price = Number(selected?.price ?? 0);
+      const price = selected?.price ?? 0;
       setValue(`items.${index}.item` as const, itemId as any, { shouldDirty: true });
       setValue(`items.${index}.quantity` as const, currentQuantity as any, { shouldDirty: true });
       setValue(`items.${index}.price` as const, price as any, { shouldDirty: true });
+      setValue(`items.${index}.nameSnapshot` as const, selected?.label ?? '', { shouldDirty: true });
+      setValue(`items.${index}.description` as const, selected?.description ?? '', { shouldDirty: true });
+      setValue(`items.${index}.taxRateBps` as const, selected?.taxRateBps ?? 0, { shouldDirty: true });
+      setValue(`items.${index}.lineId` as const, undefined, { shouldDirty: true });
+      setValue(`items.${index}.clientLineKey` as const, itemId ? newDraftId() : undefined, { shouldDirty: true });
+      return true;
     },
-    [itemOptions, setValue, watch],
+    [authUser?.base_currency, currency, invoice, itemOptions, setValue, watch],
   );
 
   const onSubmit = useCallback(async (values: FormValues) => {
-    const customerId = getCustomerId(values.customer);
-    if (!OBJECT_ID_REGEX.test(customerId)) {
-      Alert.alert('Validation', 'Please select a valid customer.');
+    const currentDraftKey = draftKey;
+    const currentAccountId = accountId;
+    if (!currentDraftKey || !currentAccountId) {
+      Alert.alert('Error', 'Your account could not be identified. Sign in again before saving this invoice.');
+      return;
+    }
+    if (recoveryBlocked) {
+      Alert.alert('Invoice recovery needed', 'Resolve the saved draft or recovery-storage issue before saving another invoice.');
       return;
     }
 
-    const normalizedItems = (values.items ?? [])
-      .map((it) => {
-        const itemId = getItemId(it.item);
-        const quantity = Number(it.quantity ?? 0);
-        return { item: itemId, quantity };
-      })
-      .filter((it) => OBJECT_ID_REGEX.test(it.item) && it.quantity > 0);
+    await saveLock.run(async () => {
+      setIsSaving(true);
+      try {
+        const customerId = getCustomerId(values.customer);
+        if (!OBJECT_ID_REGEX.test(customerId)) {
+          Alert.alert('Validation', 'Please select a valid customer.');
+          return;
+        }
 
-    if (normalizedItems.length === 0) {
-      Alert.alert('Validation', 'Please add at least one valid item.');
-      return;
-    }
+        const normalizedItems = (values.items ?? [])
+          .map((it) => {
+            const itemId = getItemId(it.item);
+            const quantity = Number(it.quantity ?? 0);
+            return {
+              item: itemId,
+              quantity,
+              ...(it.lineId ? { lineId: it.lineId } : {}),
+              ...(it.clientLineKey ? { clientLineKey: it.clientLineKey } : {}),
+            };
+          });
 
-    const payload = {
-      ...(values._id ? { _id: values._id } : {}),
-      customer: customerId,
-      issued: normalizeDate(values.issued),
-      due: normalizeDate(values.due),
-      items: normalizedItems,
-      discount: String(roundMoney(computeTotals.discount)),
-      notes: values.notes,
-    };
+        if (normalizedItems.length === 0 || normalizedItems.some((it) => !OBJECT_ID_REGEX.test(it.item) || !Number.isInteger(it.quantity) || it.quantity < 1)) {
+          Alert.alert('Validation', 'Please add at least one valid item.');
+          return;
+        }
+        if (!computeTotals.isValid) {
+          Alert.alert('Validation', computeTotals.error ?? 'Invoice amounts are invalid.');
+          return;
+        }
 
-    try {
-      const requestText = JSON.stringify(payload);
-      const keyStorage = `${draftKey}:create-operation`;
-      const prior = await AsyncStorage.getItem(keyStorage);
-      let operation = prior ? JSON.parse(prior) as { requestText?: string; key?: string } : {};
-      if (operation.requestText !== requestText || !operation.key) {
-        operation = { requestText, key: generateOperationKey() };
-        await AsyncStorage.setItem(keyStorage, JSON.stringify(operation));
+        const payload = {
+          ...(values._id ? { _id: values._id } : {}),
+          customer: customerId,
+          issued: normalizeDate(values.issued),
+          due: normalizeDate(values.due),
+          items: normalizedItems,
+          discount: computeTotals.discount,
+        };
+
+        const outcome = await saveInvoiceWithRecovery({
+          persistence: draftPersistence,
+          draftKey: currentDraftKey,
+          accountId: currentAccountId,
+          draftId: draftId.current,
+          values,
+          payload,
+          save: (body, idempotencyKey) =>
+            upsertInvoice({ body, idempotencyKey }).unwrap(),
+          onServerSaved: () => { draftFinalized.current = true; },
+        });
+
+        if (outcome.recoveryRequired) {
+          Alert.alert(
+            outcome.cleanupError ? 'Invoice save confirmed; recovery needed' : 'Invoice recovery needed',
+            outcome.cleanupError
+              ? 'The server saved the invoice, but recovery details could not be stored. Do not start another invoice; retry this same save to recover it.'
+              : 'The save may have reached the server, but its identity is not available yet. Retry this same invoice; the saved idempotency key will be reused.',
+          );
+          return;
+        }
+
+        const savedInvoice = invoiceFromResponse(outcome.response);
+        const cleanupMessage = outcome.cleanupError
+          ? ' The invoice is saved, but local draft cleanup failed. Do not create another copy; the saved operation will be recovered safely.'
+          : '';
+        allowExitRef.current = true;
+        reset(values);
+        Alert.alert(
+          'Success',
+          `${savedInvoice?.number ? `Invoice ${String(savedInvoice.number)} saved successfully.` : 'Invoice saved successfully.'}${cleanupMessage}`,
+        );
+        navigation.dispatch(CommonActions.goBack());
+      } catch (err: unknown) {
+        const message = messageFromError(err) ?? (err instanceof Error ? err.message : undefined);
+        Alert.alert(
+          'Error',
+          `${message ?? 'Failed to save invoice.'} If this was a timeout, retry this same invoice; its idempotency key will be reused.`,
+        );
+      } finally {
+        setIsSaving(false);
       }
-      await AsyncStorage.setItem(draftKey, JSON.stringify({
-        version: DRAFT_VERSION,
-        values,
-        draftId: draftId.current,
-      }));
-      const response = await upsertInvoice({ body: payload, idempotencyKey: operation.key! }).unwrap() as any;
-      const savedInvoice = response?.invoice ?? response?.data?.invoice ?? response?.data ?? response;
-      if (savedInvoice?._id && !values._id) {
-        // Preserve server identity for subsequent edits/retries.
-        await AsyncStorage.setItem(`${draftKey}:server-id`, String(savedInvoice._id));
-      }
-      await AsyncStorage.removeItem(draftKey);
-      await AsyncStorage.removeItem(keyStorage);
-      // Bypass dirty-state guard after a successful save.
-      allowExitRef.current = true;
-      reset(values);
-      Alert.alert('Success', savedInvoice?.number ? `Invoice ${savedInvoice.number} saved successfully` : 'Invoice saved successfully');
-      navigation.dispatch(CommonActions.goBack());
-    } catch (err: unknown) {
-      Alert.alert('Error', messageFromError(err) ?? 'Failed to save invoice');
-    }
-  }, [computeTotals.discount, draftKey, navigation, roundMoney, upsertInvoice]);
+    });
+  }, [
+    accountId,
+    computeTotals.discount,
+    computeTotals.error,
+    computeTotals.isValid,
+    draftKey,
+    navigation,
+    recoveryBlocked,
+    reset,
+    upsertInvoice,
+  ]);
 
   // dirty guard
   useEffect(() => {
@@ -298,20 +522,35 @@ const InvoiceForm: React.FC = () => {
           text: 'Discard',
           style: 'destructive',
           onPress: () => {
-            void AsyncStorage.removeItem(draftKey);
-            allowExitRef.current = true;
-            navigation.dispatch(e.data.action);
+            if (!draftKey) {
+              allowExitRef.current = true;
+              navigation.dispatch(e.data.action);
+              return;
+            }
+            void draftPersistence.discard(draftKey).then((discarded) => {
+              if (!discarded) {
+                Alert.alert(
+                  'Invoice recovery needed',
+                  'This invoice has an unresolved save and cannot be discarded safely.',
+                );
+                return;
+              }
+              allowExitRef.current = true;
+              navigation.dispatch(e.data.action);
+            }).catch(() => {
+              showStorageError('The invoice draft could not be discarded. It has been retained.');
+            });
           },
         },
       ]);
     };
     const unsubscribe = (navigation as any).addListener('beforeRemove', beforeRemove);
     return unsubscribe;
-  }, [draftKey, formState.isDirty, navigation]);
+  }, [draftKey, formState.isDirty, navigation, showStorageError]);
 
   return (
     <View style={styles.container}>
-      {isLoading && <Loader />}
+      {(isLoading || isSaving) && <Loader />}
       <InnerPageHeader title="Invoice" />
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.card}>
@@ -332,18 +571,31 @@ const InvoiceForm: React.FC = () => {
             control={control}
             name="customer"
             render={({ field: { onChange, onBlur, value } }) => (
-              <View style={[styles.pickerWrap, formState.errors.customer && styles.invalid]}>
-                <Picker
-                  selectedValue={typeof value === 'string' ? value : ''}
-                  onValueChange={(selectedValue) => onChange(String(selectedValue ?? ''))}
-                  onBlur={onBlur}
-                  style={styles.picker}
-                >
-                  <Picker.Item label="Select customer" value="" />
-                  {customerOptions.map((opt) => (
-                    <Picker.Item key={opt.value} label={opt.label} value={opt.value} />
-                  ))}
-                </Picker>
+              <View>
+                <TextInput
+                  accessibilityLabel="Search customers"
+                  placeholder="Search customers"
+                  value={customerSearchText}
+                  onChangeText={setCustomerSearchText}
+                  style={styles.selectionSearch}
+                />
+                <View style={[styles.pickerWrap, formState.errors.customer && styles.invalid]}>
+                  <Picker
+                    selectedValue={typeof value === 'string' ? value : ''}
+                    onValueChange={(selectedValue) => {
+                      const customerId = String(selectedValue ?? '');
+                      setRetainedCustomerOption(customerOptions.find((option) => option.value === customerId) ?? null);
+                      onChange(customerId);
+                    }}
+                    onBlur={onBlur}
+                    style={styles.picker}
+                  >
+                    <Picker.Item label="Select customer" value="" />
+                    {customerOptions.map((opt) => (
+                      <Picker.Item key={opt.value} label={opt.label} value={opt.value} />
+                    ))}
+                  </Picker>
+                </View>
               </View>
             )}
           />
@@ -390,7 +642,28 @@ const InvoiceForm: React.FC = () => {
         <FieldError message={(formState.errors.items as any)?.message ?? (formState.errors.items as any)?.root?.message} />
         {fields.map((f, i) => (
           <View key={f.id} style={styles.itemRowWrap}>
-            <InvoiceItemRow control={control} index={i} name="items" itemOptions={itemOptions} onSelectItem={handleSelectItem} formatMoney={formatMoney} />
+            <InvoiceItemRow
+              control={control}
+              index={i}
+              name="items"
+              itemOptions={(() => {
+                const line = watchedItems[i];
+                const itemId = typeof line?.item === 'string' ? line.item : '';
+                if (!itemId || itemOptions.some((option) => option.value === itemId)) return itemOptions;
+                return [{
+                  value: itemId,
+                  label: line.nameSnapshot || `Saved item (${itemId})`,
+                  price: line.price,
+                }, ...itemOptions];
+              })()}
+              itemSearch={itemSearchText}
+              onItemSearchChange={setItemSearchText}
+              onSelectItem={handleSelectItem}
+              formatMoney={formatMoney}
+              linePreview={displayedTotals.isValid ? displayedTotals.lines[i] : undefined}
+              description={watchedItems[i]?.description}
+              price={watchedItems[i]?.price}
+            />
             <View style={styles.rowActions}>
               <Button size="$2" onPress={() => remove(i)}>
                 <TText fontSize="$2">Remove</TText>
@@ -403,11 +676,38 @@ const InvoiceForm: React.FC = () => {
           <TText>+ Add Item</TText>
         </Button>
 
+        <View style={styles.card}>
+          <Text style={styles.label}>Invoice discount</Text>
+          <Controller
+            control={control}
+            name="discount"
+            render={({ field: { onChange, onBlur, value } }) => (
+              <TextInput
+                style={FIELD_STYLE}
+                value={value == null ? '0' : String(value)}
+                onChangeText={(text) => onChange(text === '' ? 0 : text)}
+                onBlur={onBlur}
+                keyboardType="decimal-pad"
+              />
+            )}
+          />
+          {!computeTotals.isValid ? (
+            <Text style={styles.fieldError}>{computeTotals.error}</Text>
+          ) : null}
+          <FieldError message={formState.errors.discount?.message} />
+        </View>
+
         <View style={styles.totals}>
-          <Text style={styles.totalLine}>Subtotal: {formatMoney(computeTotals.subtotal)}</Text>
-          <Text style={styles.totalLine}>Discount: {formatMoney(computeTotals.discount)}</Text>
-          <Text style={styles.totalLine}>Tax: {formatMoney(computeTotals.tax)}</Text>
-          <Text style={[styles.totalLine, { fontWeight: '700', fontSize: 16 }]}>Total: {formatMoney(computeTotals.total)}</Text>
+          <Text style={styles.previewNotice}>Preview only. Saved lines retain their prices and tax rates; new items use current catalogue values.</Text>
+          {displayedTotals.isValid ? (
+            <>
+              <Text style={styles.totalLine}>Subtotal: {formatMoney(displayedTotals.subtotal)}</Text>
+              <Text style={styles.totalLine}>Discount: {formatMoney(displayedTotals.discount)}</Text>
+              <Text style={styles.totalLine}>Taxable subtotal: {formatMoney(displayedTotals.taxableSubtotal)}</Text>
+              <Text style={styles.totalLine}>Tax: {formatMoney(displayedTotals.tax)}</Text>
+              <Text style={[styles.totalLine, { fontWeight: '700', fontSize: 16 }]}>Total: {formatMoney(displayedTotals.total)}</Text>
+            </>
+          ) : null}
         </View>
 
         {isEditMode && invoice ? (
@@ -425,7 +725,18 @@ const InvoiceForm: React.FC = () => {
       </ScrollView>
 
       <View style={styles.footer}>
-        <Button onPress={handleSubmit(onSubmit)} disabled={isLoading || !isEditable} style={styles.saveButton}>
+        <Button
+          onPress={() => { void handleSubmit(onSubmit)(); }}
+          disabled={
+            isLoading ||
+            isSaving ||
+            recoveryBlocked ||
+            !accountId ||
+            readyDraftKey !== draftKey ||
+            !isEditable
+          }
+          style={styles.saveButton}
+        >
           <TText style={styles.saveButtonText}>{isEditable ? 'Save Invoice' : 'Issued invoices cannot be edited'}</TText>
         </Button>
       </View>
@@ -433,11 +744,103 @@ const InvoiceForm: React.FC = () => {
   );
 };
 
+const IssuedInvoice: React.FC<{ invoice: InvoiceDetail }> = ({ invoice }) => {
+  const data = issuedInvoiceValues(invoice);
+  const { print, downloadPdf } = useInvoiceExport();
+  const money = (value: number | string | undefined) => value == null || !data.currency
+    ? 'Unavailable'
+    : formatCurrencyAmount(value, data.currency, data.precision);
+  return (
+    <View style={styles.container}>
+      <InnerPageHeader title="Invoice" />
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <Text style={styles.sectionLabel}>{data.number}</Text>
+        <Text style={styles.totalLine}>Customer: {data.customer}</Text>
+        <Text style={styles.totalLine}>Issued: {String(invoice.issued ?? '').split('T')[0]}</Text>
+        <Text style={styles.totalLine}>Due: {String(invoice.due ?? '').split('T')[0]}</Text>
+        <Text style={styles.totalLine}>Currency: {data.currency ?? 'Unavailable'}</Text>
+        {data.lines.map((line, index) => (
+          <View key={index} style={styles.itemRowWrap}>
+            <Text style={styles.sectionLabel}>{line.name ?? 'Item details unavailable'}</Text>
+            {line.description ? <Text style={styles.totalLine}>{line.description}</Text> : null}
+            <Text style={styles.totalLine}>Quantity: {line.quantity}</Text>
+            <Text style={styles.totalLine}>Unit price: {money(line.price)}</Text>
+            <Text style={styles.totalLine}>Subtotal: {money(line.subtotal)}</Text>
+            <Text style={styles.totalLine}>Discount: {money(line.discount)}</Text>
+            <Text style={styles.totalLine}>Tax ({line.taxRateBps === undefined ? 'rate unavailable' : `${line.taxRateBps / 100}%`}): {money(line.taxAmount)}</Text>
+            <Text style={styles.totalLine}>Line total: {money(line.total)}</Text>
+          </View>
+        ))}
+        <View style={styles.totals}>
+          <Text style={styles.totalLine}>Subtotal: {money(data.subtotal)}</Text>
+          <Text style={styles.totalLine}>Discount: {money(data.discount)}</Text>
+          <Text style={styles.totalLine}>Taxable subtotal: {money(data.taxableSubtotal)}</Text>
+          <Text style={styles.totalLine}>Tax: {money(data.tax)}</Text>
+          <Text style={styles.totalLine}>Total: {money(data.total)}</Text>
+        </View>
+        <View style={styles.exportRow}>
+          <Button style={styles.exportButton} onPress={() => print(invoice)}><TText>Print</TText></Button>
+          <Button style={styles.exportButton} onPress={() => downloadPdf(invoice)}><TText>Download PDF</TText></Button>
+        </View>
+        <Text style={styles.previewNotice}>Issued invoices cannot be edited.</Text>
+      </ScrollView>
+    </View>
+  );
+};
+
+const InvoiceForm: React.FC = () => {
+  const route = useRoute();
+  const params = route.params as { invoice?: { _id?: string; id?: string } | null } | undefined;
+  const reference = params?.invoice;
+  const id = reference?._id ?? reference?.id;
+  const [getInvoice] = useLazyGetInvoiceQuery();
+  const [attempt, setAttempt] = useState(0);
+  const [loaded, setLoaded] = useState<{ id: string; invoice: InvoiceDetail } | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoaded(null);
+    setFailed(false);
+    if (id) {
+      void loadInvoiceDetail(id, (invoiceId) => getInvoice(invoiceId).unwrap())
+        .then((detail) => {
+          if (detail.issuedSnapshot || (detail.status && detail.status !== 'draft')) issuedInvoiceValues(detail);
+          else invoiceFormValues(detail);
+          if (active) setLoaded({ id, invoice: detail });
+        })
+        .catch(() => { if (active) setFailed(true); });
+    } else if (reference) {
+      setFailed(true);
+    }
+    return () => { active = false; };
+  }, [getInvoice, id, attempt, Boolean(reference)]);
+
+  if (!reference) return <InvoiceFormContent />;
+  if (failed) return (
+    <View style={styles.container}>
+      <InnerPageHeader title="Invoice" />
+      <RequestErrorState message="Could not load complete invoice details." onRetry={() => setAttempt((value) => value + 1)} />
+    </View>
+  );
+  if (!loaded || loaded.id !== id) return <View style={styles.container}><InnerPageHeader title="Invoice" /><Loader /></View>;
+  if (loaded.invoice.issuedSnapshot || (loaded.invoice.status && loaded.invoice.status !== 'draft')) return <IssuedInvoice invoice={loaded.invoice} />;
+  return <InvoiceFormContent key={id} invoice={loaded.invoice} />;
+};
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollContent: { paddingHorizontal: 10, paddingTop: 10 },
   card: { backgroundColor: '#fff', padding: 10, marginBottom: 10, borderRadius: 6, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },
   label: { fontSize: 13, color: '#475569', marginBottom: 6 },
+  selectionSearch: {
+    minHeight: 36,
+    borderWidth: 1,
+    borderColor: 'rgba(15,23,42,0.12)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    marginBottom: 4,
+  },
   pickerWrap: {
     minHeight: 40,
     borderWidth: 1,
@@ -461,6 +864,7 @@ const styles = StyleSheet.create({
   rowActions: { marginTop: 8, alignItems: 'flex-end' },
   totals: { marginTop: 16, padding: 12, backgroundColor: '#f1f5f9', borderRadius: 6 },
   totalLine: { fontSize: 13, marginBottom: 4, color: '#475569' },
+  previewNotice: { fontSize: 12, marginBottom: 6, color: '#64748b' },
   footer: { padding: 10, borderTopWidth: 1, borderTopColor: 'rgba(0,0,0,0.06)', backgroundColor: '#fff' },
   saveButton: { width: '100%', backgroundColor: '#2563eb', alignItems: 'center', justifyContent: 'center' },
   saveButtonText: { color: '#fff', fontWeight: '700' },

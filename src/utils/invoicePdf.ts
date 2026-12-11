@@ -4,15 +4,29 @@ import { formatMoney } from './money';
 
 export type InvoiceDocumentData = {
   number: string;
-  issued?: string | Date;
-  due?: string | Date;
+  issued?: string | number | Date;
+  due?: string | number | Date;
   currency: string;
-  merchant: { name?: string; email?: string; phone?: string; address?: string };
-  customer: { name?: string; email?: string; phone?: string; address?: string };
-  lines: Array<{ name: string; quantity: number; price: number; subtotal: number }>;
-  subtotal: number;
-  discount: number;
-  total: number;
+  merchant: { name?: string; company?: string; email?: string; phone?: string; address?: string };
+  customer: { name?: string; company?: string; email?: string; phone?: string; address?: string };
+  currencyPrecision: number;
+  lines: Array<{
+    name: string;
+    quantity: number;
+    price: number | string;
+    subtotal: number | string;
+    discount: number | string;
+    taxableAmount: number | string;
+    taxRateBps: number;
+    taxAmount: number | string;
+    total: number | string;
+    description?: string;
+  }>;
+  subtotal: number | string;
+  discount: number | string;
+  taxableSubtotal: number | string;
+  tax: number | string;
+  total: number | string;
   notes?: string;
 };
 
@@ -23,19 +37,24 @@ const escapeHtml = (value: unknown): string =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-const formatDate = (value?: string | Date): string => {
+const formatDate = (value?: string | number | Date): string => {
   if (!value) return '';
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const d = value instanceof Date ? value : new Date(value);
   return Number.isNaN(d.getTime()) ? String(value) : d.toISOString().split('T')[0];
 };
 
-const money = (currency: string, value: number): string => escapeHtml(formatMoney(value, currency));
+const money = (data: InvoiceDocumentData, value: number | string): string =>
+  escapeHtml(formatMoney(value, data.currency, data.currencyPrecision));
+
+const formatTaxRate = (basisPoints: number): string =>
+  `${(basisPoints / 100).toFixed(2).replace(/\.?0+$/, '')}%`;
 
 const partyBlock = (title: string, p: InvoiceDocumentData['customer']): string => `
   <div class="party">
     <div class="muted">${title}</div>
     <div class="strong">${escapeHtml(p.name)}</div>
+    ${p.company ? `<div>${escapeHtml(p.company)}</div>` : ''}
     ${p.email ? `<div>${escapeHtml(p.email)}</div>` : ''}
     ${p.phone ? `<div>${escapeHtml(p.phone)}</div>` : ''}
     ${p.address ? `<div>${escapeHtml(p.address)}</div>` : ''}
@@ -54,8 +73,10 @@ export const buildInvoiceHtml = (d: InvoiceDocumentData): string => `<!DOCTYPE h
   .party { max-width: 48%; line-height: 1.5; }
   table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
   th { text-align: left; background: #f1f5f9; padding: 8px; border-bottom: 1px solid #cbd5e1; }
-  td { padding: 8px; border-bottom: 1px solid #e2e8f0; }
+  td { padding: 6px 4px; border-bottom: 1px solid #e2e8f0; }
+  table { font-size: 10px; }
   .num { text-align: right; }
+  .num { white-space: nowrap; }
   .totals { margin-left: auto; width: 260px; }
   .totals div { display: flex; justify-content: space-between; padding: 4px 0; }
   .grand { font-weight: 700; font-size: 16px; border-top: 2px solid #0f172a; margin-top: 4px; padding-top: 8px; }
@@ -75,20 +96,24 @@ export const buildInvoiceHtml = (d: InvoiceDocumentData): string => `<!DOCTYPE h
     ${partyBlock('Bill to', d.customer)}
   </div>
   <table>
-    <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Subtotal</th></tr></thead>
+    <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Subtotal</th><th class="num">Discount</th><th class="num">Tax (rate)</th><th class="num">Line total</th></tr></thead>
     <tbody>
       ${d.lines
         .map(
-          (l) => `<tr><td>${escapeHtml(l.name)}</td><td class="num">${escapeHtml(l.quantity)}</td>` +
-            `<td class="num">${money(d.currency, l.price)}</td><td class="num">${money(d.currency, l.subtotal)}</td></tr>`,
+          (l) => `<tr><td>${escapeHtml(l.name)}${l.description ? `<div class="muted">${escapeHtml(l.description)}</div>` : ''}</td><td class="num">${escapeHtml(l.quantity)}</td>` +
+            `<td class="num">${money(d, l.price)}</td><td class="num">${money(d, l.subtotal)}</td>` +
+            `<td class="num">${money(d, l.discount)}</td><td class="num">${money(d, l.taxAmount)} (${escapeHtml(formatTaxRate(l.taxRateBps))})</td>` +
+            `<td class="num">${money(d, l.total)}</td></tr>`,
         )
         .join('')}
     </tbody>
   </table>
   <div class="totals">
-    <div><span>Subtotal</span><span>${money(d.currency, d.subtotal)}</span></div>
-    <div><span>Discount</span><span>${money(d.currency, d.discount)}</span></div>
-    <div class="grand"><span>Total</span><span>${money(d.currency, d.total)}</span></div>
+    <div><span>Subtotal</span><span>${money(d, d.subtotal)}</span></div>
+    <div><span>Discount</span><span>${money(d, d.discount)}</span></div>
+    <div><span>Taxable subtotal</span><span>${money(d, d.taxableSubtotal)}</span></div>
+    <div><span>Tax</span><span>${money(d, d.tax)}</span></div>
+    <div class="grand"><span>Total</span><span>${money(d, d.total)}</span></div>
   </div>
   ${d.notes ? `<div class="notes"><div class="muted">Notes</div>${escapeHtml(d.notes)}</div>` : ''}
 </body>

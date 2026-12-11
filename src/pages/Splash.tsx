@@ -30,9 +30,9 @@ const Splash = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   
   // RTK Query hooks - automatically manage loading/error states
-  const invoicesQuery = useGetInvoicesQuery();
-  const customersQuery = useGetCustomersQuery();
-  const itemsQuery = useGetItemsQuery();
+  const invoicesQuery = useGetInvoicesQuery({ page: 1, limit: 25, sortBy: 'createdAt', sortOrder: 'desc' });
+  const customersQuery = useGetCustomersQuery({ page: 1, limit: 25, sortBy: 'name', sortOrder: 'asc' });
+  const itemsQuery = useGetItemsQuery({ page: 1, limit: 25, sortBy: 'name', sortOrder: 'asc' });
 
   const [retryCount, setRetryCount] = useState(0);
   const [error, setError] = useState<string | null>(null);

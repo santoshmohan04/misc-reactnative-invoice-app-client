@@ -8,6 +8,7 @@ interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
+  sessionVersion: number;
 }
 
 const initialState: AuthState = {
@@ -17,6 +18,7 @@ const initialState: AuthState = {
   isAuthenticated: false,
   isLoading: false,
   error: null,
+  sessionVersion: 0,
 };
 
 const authSlice = createSlice({
@@ -42,6 +44,7 @@ const authSlice = createSlice({
       state.token = access_token ?? token ?? state.token;
       state.refreshToken = refresh_token ?? refreshToken ?? state.refreshToken;
       state.isAuthenticated = !!(state.token && state.user);
+      state.sessionVersion += 1;
       state.error = null;
     },
 
@@ -95,6 +98,7 @@ const authSlice = createSlice({
       state.token = null;
       state.refreshToken = null;
       state.isAuthenticated = false;
+      state.sessionVersion += 1;
       state.error = null;
     },
 

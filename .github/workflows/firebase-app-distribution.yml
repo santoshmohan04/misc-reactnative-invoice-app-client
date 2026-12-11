@@ -47,7 +47,20 @@ jobs:
         env:
           EXPO_PUBLIC_ENV: ${{ vars.EXPO_PUBLIC_ENV || 'prod' }}
           SENTRY_DISABLE_AUTO_UPLOAD: "true"
-        run: ./gradlew assembleRelease --no-daemon --parallel --build-cache -PreactNativeArchitectures=arm64-v8a -Dorg.gradle.jvmargs=-Xmx4g
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_STORE_FILE: ${{ runner.temp }}/invoice-android-release.keystore
+          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_RELEASE_KEYSTORE_BASE64" || { echo "Missing release keystore secret" >&2; exit 1; }
+          umask 077
+          printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_RELEASE_STORE_FILE"
+          ./gradlew assembleRelease --no-daemon --parallel --build-cache -PreactNativeArchitectures=arm64-v8a -Dorg.gradle.jvmargs=-Xmx4g
+
+      - name: Remove Android signing keystore
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/invoice-android-release.keystore"
 
       - uses: actions/upload-artifact@v4
         with:

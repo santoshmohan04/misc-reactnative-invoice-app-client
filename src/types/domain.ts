@@ -34,6 +34,7 @@ export interface Customer {
   company?: string;
   phone?: string;
   mobile?: string;
+  address?: string;
   addresses?: string[];
   createdAt?: number;
   updatedAt?: number;
@@ -56,18 +57,69 @@ export interface Item {
  * Invoice types
  */
 export interface InvoiceItem {
-  description: string;
+  _id?: string;
+  clientLineKey?: string;
+  description?: string;
+  descriptionSnapshot?: string;
   quantity: number;
-  price: number | string;
-  discount?: number;
+  price?: number | string;
+  unitPrice?: number | string;
+  discount?: number | string;
   subtotal?: number | string;
-  item?: string | { _id?: string; name?: string };
+  taxableAmount?: number | string;
+  taxRateBps?: number;
+  taxAmount?: number | string;
+  total?: number | string;
+  item?: string | { _id?: string; id?: string; name?: string; description?: string };
+}
+
+export interface InvoiceSnapshotParty {
+  _id?: string;
+  id?: string;
+  name?: string;
+  company?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  addresses?: string[];
+}
+
+export interface InvoiceSnapshotLine {
+  itemId?: string;
+  name?: string;
+  description?: string;
+  quantity: number;
+  unitPrice?: number | string;
+  subtotal?: number | string;
+  discount?: number | string;
+  taxableAmount?: number | string;
+  taxRateBps?: number;
+  taxAmount?: number | string;
+  total?: number | string;
+}
+
+export interface InvoiceSnapshot {
+  version?: number;
+  invoiceNumber?: string;
+  currency?: string;
+  currencyPrecision?: number;
+  merchant?: InvoiceSnapshotParty;
+  customer?: InvoiceSnapshotParty;
+  items?: InvoiceSnapshotLine[];
+  totals?: {
+    subtotal?: number | string;
+    discount?: number | string;
+    taxableSubtotal?: number | string;
+    tax?: number | string;
+    total?: number | string;
+  };
 }
 
 export interface Invoice {
   _id?: string;
+  id?: string;
   number: string;
-  customer?: string; // customer name or ID
+  customer?: string | InvoiceSnapshotParty;
   customer_name?: string;
   issued: string | number; // ISO date or Unix timestamp
   due: string | number; // ISO date or Unix timestamp
@@ -79,8 +131,8 @@ export interface Invoice {
   currency?: string;
   currencyPrecision?: number;
   status?: 'draft' | 'issued' | 'paid' | 'void' | 'archived' | 'sent' | 'cancelled';
-  issuedSnapshot?: unknown;
-  snapshot?: unknown;
+  issuedSnapshot?: InvoiceSnapshot;
+  snapshot?: InvoiceSnapshot;
   notes?: string;
   createdAt?: number;
   updatedAt?: number;

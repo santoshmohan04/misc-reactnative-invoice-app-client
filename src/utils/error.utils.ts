@@ -3,7 +3,7 @@
  * Type-safe error message extraction from various error formats
  */
 
-import { Alert, AlertStatic } from 'react-native';
+import { Alert } from 'react-native';
 import { ApiErrorWithStatus } from '../types';
 
 /**

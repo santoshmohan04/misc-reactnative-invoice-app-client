@@ -2,9 +2,8 @@ import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import { API_ENDPOINTS } from '@shared-contracts';
 import { unwrapSuccessPayload } from '@shared-api';
 import { getApiUrl } from '@config/env';
-import type { RootState } from '../index';
+import { createAuthenticatedBaseQuery } from './authenticatedBaseQuery';
 import { instrumentApiError, instrumentApiSuccess } from '../../shared/observability/apiInstrumentation';
-import { withLatencyMetric } from '../../shared/observability/performance';
 import type { Invoice, Customer, Item } from '../../types/domain';
 import type { UpsertCustomerRequest, UpsertInvoiceRequest, UpsertItemRequest } from '../../types/api';
 
@@ -15,29 +14,67 @@ const listFrom = <T>(response: unknown, key: string): T[] => {
   const payload = unwrapSuccessPayload(response);
   if (Array.isArray(payload)) return payload as T[];
   const list = objectValue(payload)?.[key];
-  return Array.isArray(list) ? list as T[] : [];
+  if (!Array.isArray(list)) {
+    throw new Error(`The API response did not contain a valid ${key} list.`);
+  }
+  return list as T[];
 };
 
-/**
- * Base query: adds authorization header from Redux auth state.
- */
-const rawBaseQuery = fetchBaseQuery({
-  baseUrl: getApiUrl(),
-  prepareHeaders: (headers, { getState }) => {
-    const token = (getState() as RootState).auth.token;
-    if (token) {
-      headers.set('authorization', `Bearer ${token}`);
-    }
-    return headers;
-  },
-});
+export interface ListQueryParams {
+  page?: number;
+  limit?: number;
+  skip?: number;
+  search?: string;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+  status?: string;
+  startDate?: string;
+  endDate?: string;
+}
 
-const baseQuery: typeof rawBaseQuery = async (args, api, extraOptions) => {
-  const operation = typeof args === 'string' ? args : args.url;
-  return withLatencyMetric(`data:${operation ?? 'request'}`, () =>
-    rawBaseQuery(args, api, extraOptions),
-  );
+export interface ListPagination {
+  page: number;
+  limit: number;
+  skip: number;
+  totalItems: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+}
+
+const paginationFrom = (value: unknown): ListPagination | undefined => {
+  const pagination = objectValue(value);
+  if (!pagination) return undefined;
+
+  const limit = Number(pagination.limit);
+  const skip = Number(pagination.skip ?? 0);
+  const totalItems = Number(pagination.totalItems ?? pagination.total);
+  if (!Number.isInteger(limit) || limit < 1 || !Number.isInteger(skip) || skip < 0
+    || !Number.isInteger(totalItems) || totalItems < 0) {
+    throw new Error('The API response contained invalid pagination metadata.');
+  }
+
+  const page = Number(pagination.page ?? Math.floor(skip / limit) + 1);
+  const totalPages = Number(pagination.totalPages ?? Math.ceil(totalItems / limit));
+  if (!Number.isInteger(page) || page < 1 || !Number.isInteger(totalPages) || totalPages < 0) {
+    throw new Error('The API response contained invalid pagination metadata.');
+  }
+
+  return {
+    page,
+    limit,
+    skip,
+    totalItems,
+    totalPages,
+    hasNextPage: Boolean(pagination.hasNextPage ?? pagination.hasMore),
+    hasPreviousPage: Boolean(pagination.hasPreviousPage ?? (page > 1 && totalItems > 0)),
+  };
 };
+
+const baseQuery = createAuthenticatedBaseQuery(
+  fetchBaseQuery({ baseUrl: getApiUrl() }),
+  'data',
+);
 
 /**
  * Data API – CRUD for invoices, customers, and items.
@@ -46,16 +83,16 @@ const baseQuery: typeof rawBaseQuery = async (args, api, extraOptions) => {
 export const dataApi = createApi({
   reducerPath: 'dataApi',
   baseQuery,
-  tagTypes: ['Invoice', 'Customer', 'Item'],
+  tagTypes: ['Invoice', 'InvoiceDelivery', 'Customer', 'Item'],
   endpoints: (builder) => ({
 
     // ── INVOICE ──────────────────────────────────────────────────────────────
 
-    getInvoices: builder.query<{ invoices: Invoice[]; pagination?: { limit: number; skip: number; total: number; hasMore: boolean } }, { limit?: number; skip?: number; search?: string; status?: string; startDate?: string; endDate?: string; sortBy?: string; sortOrder?: 'asc' | 'desc' } | void>({
-      query: (params) => ({ url: API_ENDPOINTS.invoice.all, params: params ?? { limit: 100, skip: 0 } }),
+    getInvoices: builder.query<{ invoices: Invoice[]; pagination?: ListPagination }, ListQueryParams | void>({
+      query: (params) => ({ url: API_ENDPOINTS.invoice.all, params: params ?? { page: 1, limit: 25 } }),
       transformResponse: (response: unknown) => {
         const payload = objectValue(unwrapSuccessPayload(response));
-        return { invoices: listFrom<Invoice>(response, 'invoices'), pagination: objectValue(payload?.pagination) as { limit: number; skip: number; total: number; hasMore: boolean } | undefined };
+        return { invoices: listFrom<Invoice>(response, 'invoices'), pagination: paginationFrom(payload?.pagination) };
       },
       providesTags: [{ type: 'Invoice', id: 'LIST' }],
     }),
@@ -80,7 +117,11 @@ export const dataApi = createApi({
           });
         }
       },
-      invalidatesTags: [{ type: 'Invoice', id: 'LIST' }],
+      invalidatesTags: (_result, _error, { body }) => [
+        { type: 'Invoice', id: 'LIST' },
+        { type: 'Customer', id: 'LIST' },
+        ...(body._id ? [{ type: 'Invoice' as const, id: body._id }] : []),
+      ],
     }),
 
     /** Send invoice by email (POST /invoice/send) */
@@ -92,14 +133,34 @@ export const dataApi = createApi({
         body: { invoiceId },
       }),
       transformResponse: (response: unknown) => unwrapSuccessPayload(response),
+      invalidatesTags: (_result, _error, { invoiceId }) => [
+        { type: 'Invoice', id: 'LIST' },
+        { type: 'Invoice', id: invoiceId },
+        { type: 'InvoiceDelivery', id: invoiceId },
+      ],
     }),
 
     getInvoice: builder.query<Invoice, string>({
       query: (invoiceId) => API_ENDPOINTS.invoice.detail(invoiceId),
       transformResponse: (response: unknown) => (objectValue(unwrapSuccessPayload(response))?.invoice ?? unwrapSuccessPayload(response)) as Invoice,
-      providesTags: (_result, _error, id) => [{ type: 'Invoice', id }],
+      providesTags: (result, _error, id) => {
+        const customer = result?.customer;
+        const customerId = typeof customer === 'string' ? customer : customer?._id ?? customer?.id;
+        const itemIds = (result?.items ?? []).flatMap(({ item }) => {
+          const itemId = typeof item === 'string' ? item : item?._id ?? item?.id;
+          return itemId ? [itemId] : [];
+        });
+        return [
+          { type: 'Invoice', id },
+          ...(customerId ? [{ type: 'Customer' as const, id: customerId }] : []),
+          ...itemIds.map((itemId) => ({ type: 'Item' as const, id: itemId })),
+        ];
+      },
     }),
-    getInvoiceDelivery: builder.query<unknown, string>({ query: (id) => API_ENDPOINTS.invoice.delivery(id) }),
+    getInvoiceDelivery: builder.query<unknown, string>({
+      query: (id) => API_ENDPOINTS.invoice.delivery(id),
+      providesTags: (_result, _error, id) => [{ type: 'InvoiceDelivery', id }],
+    }),
     updateInvoiceStatus: builder.mutation<unknown, { invoiceId: string; status: 'void' | 'archived'; reason?: string }>({
       query: ({ invoiceId, ...body }) => ({ url: API_ENDPOINTS.invoice.status(invoiceId), method: 'PATCH', body }),
       transformResponse: (response: unknown) => unwrapSuccessPayload(response),
@@ -108,9 +169,12 @@ export const dataApi = createApi({
 
     // ── CUSTOMER ─────────────────────────────────────────────────────────────
 
-    getCustomers: builder.query<Customer[], void>({
-      query: () => API_ENDPOINTS.customer.all,
-      transformResponse: (response: unknown) => listFrom<Customer>(response, 'customers'),
+    getCustomers: builder.query<{ customers: Customer[]; pagination?: ListPagination }, ListQueryParams | void>({
+      query: (params) => ({ url: API_ENDPOINTS.customer.all, params: params ?? { page: 1, limit: 50 } }),
+      transformResponse: (response: unknown) => {
+        const payload = objectValue(unwrapSuccessPayload(response));
+        return { customers: listFrom<Customer>(response, 'customers'), pagination: paginationFrom(payload?.pagination) };
+      },
       providesTags: [{ type: 'Customer', id: 'LIST' }],
     }),
 
@@ -129,14 +193,20 @@ export const dataApi = createApi({
           instrumentApiError('upsert_customer', error);
         }
       },
-      invalidatesTags: [{ type: 'Customer', id: 'LIST' }],
+      invalidatesTags: (_result, _error, { _id }) => [
+        { type: 'Customer', id: 'LIST' },
+        ...(_id ? [{ type: 'Customer' as const, id: _id }, { type: 'Invoice' as const, id: 'LIST' }] : []),
+      ],
     }),
 
     // ── ITEM ─────────────────────────────────────────────────────────────────
 
-    getItems: builder.query<Item[], void>({
-      query: () => API_ENDPOINTS.item.all,
-      transformResponse: (response: unknown) => listFrom<Item>(response, 'items'),
+    getItems: builder.query<{ items: Item[]; pagination?: ListPagination }, ListQueryParams | void>({
+      query: (params) => ({ url: API_ENDPOINTS.item.all, params: params ?? { page: 1, limit: 50 } }),
+      transformResponse: (response: unknown) => {
+        const payload = objectValue(unwrapSuccessPayload(response));
+        return { items: listFrom<Item>(response, 'items'), pagination: paginationFrom(payload?.pagination) };
+      },
       providesTags: [{ type: 'Item', id: 'LIST' }],
     }),
 
@@ -155,7 +225,10 @@ export const dataApi = createApi({
           instrumentApiError('upsert_item', error);
         }
       },
-      invalidatesTags: [{ type: 'Item', id: 'LIST' }],
+      invalidatesTags: (_result, _error, { _id }) => [
+        { type: 'Item', id: 'LIST' },
+        ...(_id ? [{ type: 'Item' as const, id: _id }] : []),
+      ],
     }),
   }),
 });
@@ -163,6 +236,7 @@ export const dataApi = createApi({
 export const {
   useGetInvoicesQuery,
   useGetInvoiceQuery,
+  useLazyGetInvoiceQuery,
   useGetInvoiceDeliveryQuery,
   useUpdateInvoiceStatusMutation,
   useUpsertInvoiceMutation,

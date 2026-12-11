@@ -1,28 +1,49 @@
 import React, { memo } from 'react';
 import { View, TextInput, Text, StyleSheet } from 'react-native';
-import { Controller, useWatch } from 'react-hook-form';
+import { Controller } from 'react-hook-form';
 import { Picker } from '@react-native-picker/picker';
+import type { InvoiceCalculationLine } from '../utils/calculations';
 
 type Props = {
   control: any;
   index: number;
   name: string; // e.g. `items`
-  itemOptions: Array<{ label: string; value: string; price: number }>;
-  onSelectItem: (index: number, itemId: string) => void;
-  formatMoney: (value: number) => string;
+  itemOptions: Array<{ label: string; value: string; price: number | string }>;
+  itemSearch: string;
+  onItemSearchChange: (value: string) => void;
+  onSelectItem: (index: number, itemId: string) => boolean;
+  formatMoney: (value: number | string) => string;
+  linePreview?: InvoiceCalculationLine;
+  description?: string;
+  price?: number | string;
   onRemove?: () => void;
 };
 
-function InvoiceItemRowInner({ control, index, name, itemOptions, onSelectItem, formatMoney }: Props) {
+function InvoiceItemRowInner({
+  control,
+  index,
+  name,
+  itemOptions,
+  itemSearch,
+  onItemSearchChange,
+  onSelectItem,
+  formatMoney,
+  linePreview,
+  description,
+  price,
+}: Props) {
   const prefix = `${name}.${index}`;
-  const quantity = Number(useWatch({ control, name: `${prefix}.quantity` }) ?? 0);
-  const price = Number(useWatch({ control, name: `${prefix}.price` }) ?? 0);
-  const lineSubtotal = Math.max(0, quantity * price);
-
   return (
     <View style={styles.row}>
       <View style={styles.colLarge}>
         <Text style={styles.label}>Item</Text>
+        <TextInput
+          accessibilityLabel="Search catalogue items"
+          placeholder="Search catalogue"
+          value={itemSearch}
+          onChangeText={onItemSearchChange}
+          style={styles.search}
+        />
         <Controller
           control={control}
           name={`${prefix}.item` as any}
@@ -34,8 +55,7 @@ function InvoiceItemRowInner({ control, index, name, itemOptions, onSelectItem, 
                   selectedValue={value ?? ''}
                   onValueChange={(itemValue) => {
                     const selected = String(itemValue ?? '');
-                    onChange(selected);
-                    onSelectItem(index, selected);
+                    if (onSelectItem(index, selected)) onChange(selected);
                   }}
                   onBlur={onBlur}
                   style={styles.picker}
@@ -50,6 +70,8 @@ function InvoiceItemRowInner({ control, index, name, itemOptions, onSelectItem, 
             </View>
           )}
         />
+        {description ? <Text style={styles.lineBreakdown}>{description}</Text> : null}
+        {price !== undefined ? <Text style={styles.lineBreakdown}>Unit price: {formatMoney(price)}</Text> : null}
       </View>
 
       <View style={styles.colSmall}>
@@ -76,8 +98,16 @@ function InvoiceItemRowInner({ control, index, name, itemOptions, onSelectItem, 
       <View style={styles.colSmall}>
         <Text style={styles.label}>Subtotal</Text>
         <View style={styles.subtotalWrap}>
-          <Text style={styles.subtotalText}>{formatMoney(lineSubtotal)}</Text>
+          <Text style={styles.subtotalText}>{linePreview ? formatMoney(linePreview.subtotal) : '--'}</Text>
         </View>
+        {linePreview ? (
+          <>
+            <Text style={styles.lineBreakdown}>Discount: {formatMoney(linePreview.discount)}</Text>
+            <Text style={styles.lineBreakdown}>
+              Tax ({(linePreview.taxRateBps / 100).toFixed(2).replace(/\.?0+$/, '')}%): {formatMoney(linePreview.taxAmount)}
+            </Text>
+          </>
+        ) : null}
       </View>
     </View>
   );
@@ -94,6 +124,14 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(15,23,42,0.12)',
     borderRadius: 6,
     paddingHorizontal: 8,
+  },
+  search: {
+    minHeight: 36,
+    borderWidth: 1,
+    borderColor: 'rgba(15,23,42,0.12)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    marginBottom: 4,
   },
   pickerWrap: {
     minHeight: 40,
@@ -121,6 +159,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#334155',
     fontWeight: '600',
+  },
+  lineBreakdown: {
+    fontSize: 10,
+    color: '#64748b',
+    marginTop: 3,
+    textAlign: 'right',
   },
 });
 

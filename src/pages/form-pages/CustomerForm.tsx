@@ -77,7 +77,7 @@ const CustomerForm: React.FC = () => {
       name: customer?.name ?? '',
       email: customer?.email ?? '',
       phone: customer?.phone ?? '',
-      address: customer?.address ?? customer?.addresses?.filter(Boolean).join(', ') ?? '',
+      address: customer?.address ?? customer?.addresses?.[0] ?? '',
     },
   });
 
@@ -168,7 +168,7 @@ const CustomerForm: React.FC = () => {
         <View style={styles.bottomSpacer} />
       </ScrollView>
       <View style={styles.footer}>
-        <Button style={styles.saveButton} onPress={handleSubmit(onSubmit)}>
+        <Button style={styles.saveButton} onPress={() => { void handleSubmit(onSubmit)(); }}>
           <TText style={styles.saveButtonText}>Save</TText>
         </Button>
       </View>

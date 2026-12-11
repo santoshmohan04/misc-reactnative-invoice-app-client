@@ -18,19 +18,29 @@ const dateField = (label: string) =>
       { message: `${label} must be a valid date (YYYY-MM-DD)` },
     );
 
+const moneyField = z.union([
+  z.number().finite().min(0),
+  z.string().regex(/^\d+(?:\.\d+)?$/, 'Enter a valid non-negative amount'),
+]);
+
 export const invoiceItemSchema = z.object({
   _id: z.string().optional(),
+  lineId: z.string().regex(OBJECT_ID).optional(),
+  clientLineKey: z.string().optional(),
   item: z
     .string({ error: 'Please select an item' })
     .regex(OBJECT_ID, 'Please select an item'),
   description: z.string().optional(),
+  nameSnapshot: z.string().optional(),
   quantity: z
     .number({ error: 'Quantity must be a number' })
     .int('Quantity must be a whole number')
     .min(1, 'Quantity must be at least 1'),
-  price: z.number().min(0, 'Price must be >= 0'),
-  discount: z.number().min(0).max(100).optional(),
-  subtotal: z.number().min(0).optional(),
+  price: moneyField,
+  discount: moneyField.optional(),
+  subtotal: moneyField.optional(),
+  unitPrice: moneyField.optional(),
+  taxRateBps: z.number().int().min(0).max(10000).optional(),
 });
 
 export const invoiceSchema = z
@@ -45,7 +55,7 @@ export const invoiceSchema = z
     notes: z.string().optional(),
     items: z.array(invoiceItemSchema).min(1, 'At least one item is required'),
     subtotal: z.number().min(0).optional(),
-    discount: z.number().min(0).optional(),
+    discount: moneyField.optional(),
     total: z.number().min(0).optional(),
   })
   .superRefine((data, ctx) => {

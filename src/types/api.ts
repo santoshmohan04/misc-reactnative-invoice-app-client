@@ -177,6 +177,8 @@ export interface UpsertInvoiceRequest {
   items: Array<{
     item: string;
     quantity: number;
+    lineId?: string;
+    clientLineKey?: string;
     subtotal?: number;
   }>;
   subtotal?: number;
