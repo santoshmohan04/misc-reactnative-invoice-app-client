@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { Linking } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -24,6 +25,8 @@ import {
   Splash,
 } from '../pages/index';
 import type { BottomTabParamList, RootStackParamList } from '../types';
+import { ChangePassword, ForgotPassword, ResetPassword, ResetTokenContext } from '../pages/authentication/RecoveryScreens';
+import { parseResetLink } from '../pages/authentication/recoveryUtils';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<BottomTabParamList>();
@@ -56,6 +59,8 @@ const AppStack: React.FC = () => {
       <Stack.Screen name="itemForm" component={ItemForm} />
       <Stack.Screen name="invoiceForm" component={InvoiceForm} />
       <Stack.Screen name="profile" component={Profile} />
+      <Stack.Screen name="change-password" component={ChangePassword} />
+      <Stack.Screen name="reset-password" component={ResetPassword} />
     </Stack.Navigator>
   );
 };
@@ -68,6 +73,8 @@ const AuthStack: React.FC = () => {
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen name="login" component={Login} />
       <Stack.Screen name="signup" component={SignUp} />
+      <Stack.Screen name="forgot-password" component={ForgotPassword} />
+      <Stack.Screen name="reset-password" component={ResetPassword} />
     </Stack.Navigator>
   );
 };
@@ -82,16 +89,55 @@ interface RoutesProps {
  */
 const Routes: React.FC<RoutesProps> = ({ isLoggedIn }) => {
   const navReadyAt = React.useRef<number>(0);
+  const [resetToken, setResetToken] = React.useState<string | null>(null);
+  const pendingLink = React.useRef(false);
+  const clearResetToken = React.useCallback(() => setResetToken(null), []);
+
+  const openPendingLink = React.useCallback(() => {
+    if (pendingLink.current && navigationRef.isReady()) {
+      pendingLink.current = false;
+      navigationRef.navigate('reset-password');
+    }
+  }, []);
+
+  React.useEffect(() => {
+    let active = true;
+    let receivedWhileStarting = false;
+    const handleUrl = (url: string) => {
+      const link = parseResetLink(url, process.env.EXPO_PUBLIC_RESET_LINK_ORIGIN);
+      if (!link || !active) return false;
+      setResetToken(link.token);
+      pendingLink.current = true;
+      openPendingLink();
+      return true;
+    };
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      receivedWhileStarting = handleUrl(url) || receivedWhileStarting;
+    });
+    void Linking.getInitialURL().then((url) => {
+      if (url && !receivedWhileStarting) handleUrl(url);
+    }).catch(() => {
+      if (active) {
+        logger.warn('Unable to read the initial link', 'navigation');
+      }
+    });
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [openPendingLink]);
 
   React.useEffect(() => {
     registerNavigationTracing(navigationRef);
   }, []);
 
   return (
+    <ResetTokenContext.Provider value={{ token: resetToken, clear: clearResetToken }}>
     <NavigationContainer
       ref={navigationRef}
       onReady={() => {
         navReadyAt.current = performance.now();
+        openPendingLink();
       }}
       onStateChange={() => {
         const route = navigationRef.getCurrentRoute();
@@ -119,6 +165,7 @@ const Routes: React.FC<RoutesProps> = ({ isLoggedIn }) => {
     >
       {isLoggedIn ? <AppStack /> : <AuthStack />}
     </NavigationContainer>
+    </ResetTokenContext.Provider>
   );
 };
 

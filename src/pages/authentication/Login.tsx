@@ -139,6 +139,14 @@ function Login() {
             />
           </View>
 
+          <Text
+            accessibilityRole="link"
+            style={[styles.signUpLink, { textAlign: 'right' }]}
+            onPress={() => navigation.navigate('forgot-password')}
+          >
+            Forgot Password?
+          </Text>
+
           {/* Login Button */}
           <Button
             onPress={() => { void handleSubmit(onSubmit)(); }}

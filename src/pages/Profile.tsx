@@ -139,6 +139,12 @@ const Profile: React.FC = () => {
         </View>
 
         <View style={styles.card}>
+          <Button onPress={() => navigation.navigate('change-password')} style={styles.primaryButton}>
+            <TText style={styles.buttonText}>Change Password</TText>
+          </Button>
+        </View>
+
+        <View style={styles.card}>
           <Button onPress={onLogout} style={styles.dangerButton}>
             <TText style={styles.buttonText}>Logout</TText>
           </Button>

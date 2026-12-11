@@ -1,0 +1,43 @@
+def releaseSigningVariables = [
+    'ANDROID_RELEASE_STORE_FILE',
+    'ANDROID_RELEASE_STORE_PASSWORD',
+    'ANDROID_RELEASE_KEY_ALIAS',
+    'ANDROID_RELEASE_KEY_PASSWORD',
+]
+
+android.signingConfigs.create('secureRelease') {
+    def storePath = System.getenv('ANDROID_RELEASE_STORE_FILE')
+    if (storePath) storeFile file(storePath)
+    storePassword System.getenv('ANDROID_RELEASE_STORE_PASSWORD')
+    keyAlias System.getenv('ANDROID_RELEASE_KEY_ALIAS')
+    keyPassword System.getenv('ANDROID_RELEASE_KEY_PASSWORD')
+}
+android.buildTypes.getByName('release').signingConfig = android.signingConfigs.getByName('secureRelease')
+
+def validateReleaseSigning = {
+    def missing = releaseSigningVariables.findAll { !System.getenv(it) }
+    if (!missing.isEmpty()) {
+        throw new GradleException("Release signing requires environment variables: ${missing.join(', ')}")
+    }
+    def releaseStore = project.file(System.getenv('ANDROID_RELEASE_STORE_FILE'))
+    def debugStore = project.file('debug.keystore')
+    if (!releaseStore.isFile()) {
+        throw new GradleException('Release signing keystore does not exist')
+    }
+    if (debugStore.isFile() && (releaseStore.canonicalFile == debugStore.canonicalFile ||
+        java.util.Arrays.equals(releaseStore.bytes, debugStore.bytes))) {
+        throw new GradleException('The debug keystore cannot be used for release signing')
+    }
+}
+
+gradle.taskGraph.whenReady { graph ->
+    def releaseTasks = [
+        'assembleRelease',
+        'bundleRelease',
+        'packageRelease',
+        'preReleaseBuild',
+        'signReleaseBundle',
+        'validateSigningRelease',
+    ]
+    if (graph.allTasks.any { it.name in releaseTasks }) validateReleaseSigning()
+}

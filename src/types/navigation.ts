@@ -12,6 +12,7 @@ export type AuthStackParamList = {
   login: undefined;
   signup: undefined;
   'forgot-password': undefined;
+  'reset-password': undefined;
 };
 
 /**
@@ -21,6 +22,7 @@ export type AppStackParamList = {
   splash: undefined;
   home: NavigatorScreenParams<BottomTabParamList> | undefined;
   profile: undefined;
+  'change-password': undefined;
   invoiceForm: { invoice?: Invoice | null; newNumber?: string } | undefined;
   customerForm: { customer?: Customer | null } | undefined;
   itemForm: { item?: Item | null } | undefined;

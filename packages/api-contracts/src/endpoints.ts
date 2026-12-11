@@ -7,6 +7,9 @@ export const API_ENDPOINTS = {
     logout: '/user/logout',
     refreshPrimary: '/user/refresh',
     refreshFallback: '/auth/refresh',
+    passwordResetRequest: '/user/password-reset/request',
+    passwordResetConfirm: '/user/password-reset/confirm',
+    changePassword: '/user/change-password',
   },
   invoice: {
     all: '/invoice/all',

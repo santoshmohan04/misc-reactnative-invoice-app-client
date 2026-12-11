@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import * as Sentry from '@sentry/react-native';
 import type { NavigationContainerRefWithCurrent } from '@react-navigation/native';
 import type { RootStackParamList } from '../../types';
+import { redactSentryData } from './sentryRedaction';
 
 const environment = process.env.EXPO_PUBLIC_ENV ?? (process.env.NODE_ENV === 'production' ? 'production' : 'development');
 const release = `${Constants.expoConfig?.slug ?? 'invoice-app'}@${Constants.expoConfig?.version ?? '0.0.0'}`;
@@ -29,13 +30,17 @@ export const initSentry = (): void => {
     profilesSampleRate: environment === 'production' ? 0.05 : 1.0,
     debug: sentryDebug,
     sendDefaultPii: false,
-    beforeSend(event) {
-      if (event.request?.headers) {
-        delete event.request.headers.Authorization;
-        delete event.request.headers.authorization;
-      }
-      return event;
+    enableCaptureFailedRequests: false,
+    enableLogs: false,
+    beforeBreadcrumb(breadcrumb) {
+      if (breadcrumb.category === 'console') return null;
+      return redactSentryData(breadcrumb);
     },
+    beforeSend(event) {
+      return redactSentryData(event);
+    },
+    beforeSendTransaction: redactSentryData,
+    beforeSendSpan: redactSentryData,
   });
 
   initialized = true;

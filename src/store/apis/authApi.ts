@@ -22,11 +22,39 @@ const baseQueryWithReauth = createAuthenticatedBaseQuery(
   'auth',
 );
 
+interface RecoveryResponse {
+  success: boolean;
+  message: string;
+  data: null;
+}
+
+interface ResetPasswordRequest {
+  token: string;
+  password: string;
+  confirmPassword: string;
+}
+
+interface ChangePasswordRequest {
+  email: string;
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}
+
 export const authApi = createApi({
   reducerPath: 'authApi',
   baseQuery: baseQueryWithReauth,
   tagTypes: ['User'],
   endpoints: (builder) => ({
+    requestPasswordReset: builder.mutation<RecoveryResponse, { email: string }>({
+      query: (body) => ({ url: API_ENDPOINTS.user.passwordResetRequest, method: 'POST', body }),
+    }),
+    confirmPasswordReset: builder.mutation<RecoveryResponse, ResetPasswordRequest>({
+      query: (body) => ({ url: API_ENDPOINTS.user.passwordResetConfirm, method: 'POST', body }),
+    }),
+    changePassword: builder.mutation<RecoveryResponse, ChangePasswordRequest>({
+      query: (body) => ({ url: API_ENDPOINTS.user.changePassword, method: 'PATCH', body }),
+    }),
     login: builder.mutation<unknown, LoginRequest>({
       query: (credentials) => ({
         url: API_ENDPOINTS.user.login,
@@ -141,4 +169,7 @@ export const {
   useGetCurrentUserQuery,
   useUpdateUserMutation,
   useLogoutUserMutation,
+  useRequestPasswordResetMutation,
+  useConfirmPasswordResetMutation,
+  useChangePasswordMutation,
 } = authApi;
