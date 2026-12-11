@@ -14,6 +14,7 @@ import RequestErrorState from '../../components/RequestErrorState';
 import Loader from '../../components/Loader';
 import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
 import { updatePageRecords } from '../../utils/list.utils';
+import { useListRefresh } from '../../shared/hooks/useListRefresh';
 
 type CustomerRecord = Customer & { total?: number; number_invoices?: number };
 
@@ -37,12 +38,18 @@ const Customers: React.FC = () => {
   }), [page, search, sortBy, sortOrder]);
   const { currentData, isLoading, isFetching, isError, refetch } = useGetCustomersQuery(queryArgs);
   const [loadedCustomers, setLoadedCustomers] = useState<{ key: string; items: CustomerRecord[] }>({ key: '', items: [] });
+  const searchSettled = search === searchText.trim();
+  const { refresh, refreshing } = useListRefresh(page, setPage, listKey, searchSettled, refetch, () => {
+    loadMoreRequested.current = false;
+    setLoadingMore(false);
+    setLoadedCustomers({ key: listKey, items: [] });
+  });
 
   useEffect(() => {
-    if (!currentData) return;
+    if (!currentData || refreshing || !searchSettled || isError) return;
     setLoadedCustomers((current) =>
       updatePageRecords(current, listKey, page, currentData.customers as CustomerRecord[]));
-  }, [currentData, listKey, page]);
+  }, [currentData, isError, listKey, page, refreshing, searchSettled]);
 
   useEffect(() => {
     if (currentData?.pagination?.page === page || isError) {
@@ -51,9 +58,9 @@ const Customers: React.FC = () => {
     }
   }, [currentData, isError, page]);
 
-  const customersList = loadedCustomers.key === listKey ? loadedCustomers.items : [];
+  const customersList = searchSettled && loadedCustomers.key === listKey ? loadedCustomers.items : [];
   const loadNextPage = (): void => {
-    if (isFetching || loadingMore || loadMoreRequested.current || !currentData?.pagination?.hasNextPage) return;
+    if (!searchSettled || refreshing || isFetching || loadingMore || loadMoreRequested.current || !currentData?.pagination?.hasNextPage) return;
     loadMoreRequested.current = true;
     setLoadingMore(true);
     setPage((current) => current + 1);
@@ -97,15 +104,15 @@ const Customers: React.FC = () => {
         <FlatList
           ListEmptyComponent={isError
             ? <RequestErrorState onRetry={() => { void refetch(); }} />
-            : isLoading || isFetching
+            : isLoading || isFetching || refreshing || !searchSettled
               ? undefined
               : <EmptyListPlaceHolder type="customer" message="No customers found. Press the plus button to add new customers." />}
           ListFooterComponent={isError && customersList.length > 0
             ? <RequestErrorState onRetry={() => { void refetch(); }} />
             : loadingMore ? <Text style={styles.loadingMore}>Loading more customers…</Text> : undefined}
           data={customersList}
-          onRefresh={() => { void refetch(); }}
-          refreshing={isFetching && !loadingMore}
+          onRefresh={refresh}
+          refreshing={refreshing || (isFetching && !loadingMore)}
           onEndReached={loadNextPage}
           onEndReachedThreshold={0.4}
           renderItem={({ item: customer }) => (

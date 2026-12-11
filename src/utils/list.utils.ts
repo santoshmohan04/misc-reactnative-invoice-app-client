@@ -34,6 +34,10 @@ export interface KeyedPageRecords<T> {
   items: T[];
 }
 
+export function canLoadNextInvoicePage(page: number, limit: number, hasNextPage: boolean): boolean {
+  return hasNextPage && page < 10000 && page * limit <= 10000;
+}
+
 export function updatePageRecords<T extends { _id?: string; id?: string }>(
   current: KeyedPageRecords<T>,
   key: string,

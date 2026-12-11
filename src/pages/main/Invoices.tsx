@@ -15,7 +15,8 @@ import { useInvoiceExport } from '../../features/invoices/hooks/useInvoiceExport
 import type { Customer, Invoice } from '../../types';
 import RequestErrorState from '../../components/RequestErrorState';
 import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
-import { updatePageRecords } from '../../utils/list.utils';
+import { canLoadNextInvoicePage, updatePageRecords } from '../../utils/list.utils';
+import { useListRefresh } from '../../shared/hooks/useListRefresh';
 
 type InvoiceRecord = Invoice & { customer?: string };
 type CustomerRecord = Customer & { total?: number; number_invoices?: number };
@@ -45,12 +46,18 @@ const Invoices: React.FC = () => {
   const { currentData: invoicePage, isLoading, isFetching, isError, refetch } = useGetInvoicesQuery(queryArgs);
   const { data: customersPage } = useGetCustomersQuery({ page: 1, limit: 50 });
   const [loadedInvoices, setLoadedInvoices] = useState<{ key: string; items: InvoiceRecord[] }>({ key: '', items: [] });
+  const searchSettled = search === searchText.trim();
+  const { refresh, refreshing } = useListRefresh(page, setPage, listKey, searchSettled, refetch, () => {
+    loadMoreRequested.current = false;
+    setLoadingMore(false);
+    setLoadedInvoices({ key: listKey, items: [] });
+  });
 
   useEffect(() => {
-    if (!invoicePage) return;
+    if (!invoicePage || refreshing || !searchSettled || isError) return;
     setLoadedInvoices((current) =>
       updatePageRecords(current, listKey, page, invoicePage.invoices as InvoiceRecord[]));
-  }, [invoicePage, listKey, page]);
+  }, [invoicePage, isError, listKey, page, refreshing, searchSettled]);
 
   useEffect(() => {
     if (invoicePage?.pagination?.page === page || isError) {
@@ -59,12 +66,13 @@ const Invoices: React.FC = () => {
     }
   }, [invoicePage, isError, page]);
 
-  const invoicesList = loadedInvoices.key === listKey ? loadedInvoices.items : [];
+  const invoicesList = searchSettled && loadedInvoices.key === listKey ? loadedInvoices.items : [];
   const customersList = (customersPage?.customers ?? []) as CustomerRecord[];
 
   const addNewInvoice = (): void => Actions.invoiceForm({ invoice: null });
   const loadNextPage = (): void => {
-    if (isFetching || loadingMore || loadMoreRequested.current || !invoicePage?.pagination?.hasNextPage) return;
+    if (!searchSettled || refreshing || isFetching || loadingMore || loadMoreRequested.current
+      || !canLoadNextInvoicePage(page, queryArgs.limit, invoicePage?.pagination?.hasNextPage ?? false)) return;
     loadMoreRequested.current = true;
     setLoadingMore(true);
     setPage((current) => current + 1);
@@ -122,15 +130,15 @@ const Invoices: React.FC = () => {
         <FlatList
           ListEmptyComponent={isError
             ? <RequestErrorState onRetry={() => { void refetch(); }} />
-            : isLoading || isFetching
+            : isLoading || isFetching || refreshing || !searchSettled
               ? undefined
               : <EmptyListPlaceHolder type="invoice" message="No invoices found. Press the plus button to add an invoice." />}
           ListFooterComponent={isError && invoicesList.length > 0
             ? <RequestErrorState onRetry={() => { void refetch(); }} />
             : loadingMore ? <Text style={styles.loadingMore}>Loading more invoices…</Text> : undefined}
           data={invoicesList}
-          onRefresh={() => { void refetch(); }}
-          refreshing={isFetching && !loadingMore}
+          onRefresh={refresh}
+          refreshing={refreshing || (isFetching && !loadingMore)}
           onEndReached={loadNextPage}
           onEndReachedThreshold={0.4}
           renderItem={({ item: invoice }) => (

@@ -83,7 +83,7 @@ const baseQuery = createAuthenticatedBaseQuery(
 export const dataApi = createApi({
   reducerPath: 'dataApi',
   baseQuery,
-  tagTypes: ['Invoice', 'Customer', 'Item'],
+  tagTypes: ['Invoice', 'InvoiceDelivery', 'Customer', 'Item'],
   endpoints: (builder) => ({
 
     // ── INVOICE ──────────────────────────────────────────────────────────────
@@ -117,7 +117,11 @@ export const dataApi = createApi({
           });
         }
       },
-      invalidatesTags: [{ type: 'Invoice', id: 'LIST' }],
+      invalidatesTags: (_result, _error, { body }) => [
+        { type: 'Invoice', id: 'LIST' },
+        { type: 'Customer', id: 'LIST' },
+        ...(body._id ? [{ type: 'Invoice' as const, id: body._id }] : []),
+      ],
     }),
 
     /** Send invoice by email (POST /invoice/send) */
@@ -129,14 +133,34 @@ export const dataApi = createApi({
         body: { invoiceId },
       }),
       transformResponse: (response: unknown) => unwrapSuccessPayload(response),
+      invalidatesTags: (_result, _error, { invoiceId }) => [
+        { type: 'Invoice', id: 'LIST' },
+        { type: 'Invoice', id: invoiceId },
+        { type: 'InvoiceDelivery', id: invoiceId },
+      ],
     }),
 
     getInvoice: builder.query<Invoice, string>({
       query: (invoiceId) => API_ENDPOINTS.invoice.detail(invoiceId),
       transformResponse: (response: unknown) => (objectValue(unwrapSuccessPayload(response))?.invoice ?? unwrapSuccessPayload(response)) as Invoice,
-      providesTags: (_result, _error, id) => [{ type: 'Invoice', id }],
+      providesTags: (result, _error, id) => {
+        const customer = result?.customer;
+        const customerId = typeof customer === 'string' ? customer : customer?._id ?? customer?.id;
+        const itemIds = (result?.items ?? []).flatMap(({ item }) => {
+          const itemId = typeof item === 'string' ? item : item?._id ?? item?.id;
+          return itemId ? [itemId] : [];
+        });
+        return [
+          { type: 'Invoice', id },
+          ...(customerId ? [{ type: 'Customer' as const, id: customerId }] : []),
+          ...itemIds.map((itemId) => ({ type: 'Item' as const, id: itemId })),
+        ];
+      },
     }),
-    getInvoiceDelivery: builder.query<unknown, string>({ query: (id) => API_ENDPOINTS.invoice.delivery(id) }),
+    getInvoiceDelivery: builder.query<unknown, string>({
+      query: (id) => API_ENDPOINTS.invoice.delivery(id),
+      providesTags: (_result, _error, id) => [{ type: 'InvoiceDelivery', id }],
+    }),
     updateInvoiceStatus: builder.mutation<unknown, { invoiceId: string; status: 'void' | 'archived'; reason?: string }>({
       query: ({ invoiceId, ...body }) => ({ url: API_ENDPOINTS.invoice.status(invoiceId), method: 'PATCH', body }),
       transformResponse: (response: unknown) => unwrapSuccessPayload(response),
@@ -169,7 +193,10 @@ export const dataApi = createApi({
           instrumentApiError('upsert_customer', error);
         }
       },
-      invalidatesTags: [{ type: 'Customer', id: 'LIST' }],
+      invalidatesTags: (_result, _error, { _id }) => [
+        { type: 'Customer', id: 'LIST' },
+        ...(_id ? [{ type: 'Customer' as const, id: _id }, { type: 'Invoice' as const, id: 'LIST' }] : []),
+      ],
     }),
 
     // ── ITEM ─────────────────────────────────────────────────────────────────
@@ -198,7 +225,10 @@ export const dataApi = createApi({
           instrumentApiError('upsert_item', error);
         }
       },
-      invalidatesTags: [{ type: 'Item', id: 'LIST' }],
+      invalidatesTags: (_result, _error, { _id }) => [
+        { type: 'Item', id: 'LIST' },
+        ...(_id ? [{ type: 'Item' as const, id: _id }] : []),
+      ],
     }),
   }),
 });

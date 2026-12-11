@@ -14,6 +14,7 @@ import type { Item } from '../../types';
 import RequestErrorState from '../../components/RequestErrorState';
 import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
 import { updatePageRecords } from '../../utils/list.utils';
+import { useListRefresh } from '../../shared/hooks/useListRefresh';
 
 type ItemRecord = Item & { price?: number; description?: string };
 
@@ -37,12 +38,18 @@ const Items: React.FC = () => {
   }), [page, search, sortBy, sortOrder]);
   const { currentData, isLoading, isFetching, isError, refetch } = useGetItemsQuery(queryArgs);
   const [loadedItems, setLoadedItems] = useState<{ key: string; items: ItemRecord[] }>({ key: '', items: [] });
+  const searchSettled = search === searchText.trim();
+  const { refresh, refreshing } = useListRefresh(page, setPage, listKey, searchSettled, refetch, () => {
+    loadMoreRequested.current = false;
+    setLoadingMore(false);
+    setLoadedItems({ key: listKey, items: [] });
+  });
 
   useEffect(() => {
-    if (!currentData) return;
+    if (!currentData || refreshing || !searchSettled || isError) return;
     setLoadedItems((current) =>
       updatePageRecords(current, listKey, page, currentData.items as ItemRecord[]));
-  }, [currentData, listKey, page]);
+  }, [currentData, isError, listKey, page, refreshing, searchSettled]);
 
   useEffect(() => {
     if (currentData?.pagination?.page === page || isError) {
@@ -51,9 +58,9 @@ const Items: React.FC = () => {
     }
   }, [currentData, isError, page]);
 
-  const itemsList = loadedItems.key === listKey ? loadedItems.items : [];
+  const itemsList = searchSettled && loadedItems.key === listKey ? loadedItems.items : [];
   const loadNextPage = (): void => {
-    if (isFetching || loadingMore || loadMoreRequested.current || !currentData?.pagination?.hasNextPage) return;
+    if (!searchSettled || refreshing || isFetching || loadingMore || loadMoreRequested.current || !currentData?.pagination?.hasNextPage) return;
     loadMoreRequested.current = true;
     setLoadingMore(true);
     setPage((current) => current + 1);
@@ -97,15 +104,15 @@ const Items: React.FC = () => {
         <FlatList
           ListEmptyComponent={isError
             ? <RequestErrorState onRetry={() => { void refetch(); }} />
-            : isLoading || isFetching
+            : isLoading || isFetching || refreshing || !searchSettled
               ? undefined
               : <EmptyListPlaceHolder type="item" message="No items found.\nPress the plus button to add new items." />}
           ListFooterComponent={isError && itemsList.length > 0
             ? <RequestErrorState onRetry={() => { void refetch(); }} />
             : loadingMore ? <Text style={styles.loadingMore}>Loading more items…</Text> : undefined}
           data={itemsList}
-          onRefresh={() => { void refetch(); }}
-          refreshing={isFetching && !loadingMore}
+          onRefresh={refresh}
+          refreshing={refreshing || (isFetching && !loadingMore)}
           onEndReached={loadNextPage}
           onEndReachedThreshold={0.4}
           renderItem={({ item }) => (
