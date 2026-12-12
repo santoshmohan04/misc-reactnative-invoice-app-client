@@ -26,20 +26,21 @@ import { dataApi } from './apis/dataApi';
  */
 const persistConfig = {
   key: 'auth',
+  keyPrefix: 'persist.',
   // Auth credentials are small and belong in the platform keychain/keystore.
   storage: {
     getItem: async (key: string) => {
       const secureValue = await SecureStore.getItemAsync(key);
-      if (secureValue !== null || key !== 'persist:auth') return secureValue;
+      if (secureValue !== null || key !== 'persist.auth') return secureValue;
       // Migrate existing sessions, then remove their plaintext copy.
-      const legacyValue = await AsyncStorage.getItem(key);
+      const legacyValue = await AsyncStorage.getItem('persist:auth');
       if (legacyValue === null) return null;
       try {
         await SecureStore.setItemAsync(key, legacyValue);
-        await AsyncStorage.removeItem(key);
+        await AsyncStorage.removeItem('persist:auth');
         return legacyValue;
       } catch (error) {
-        await AsyncStorage.removeItem(key).catch(() => undefined);
+        await AsyncStorage.removeItem('persist:auth').catch(() => undefined);
         throw error;
       }
     },

@@ -7,6 +7,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Loader from '../../components/Loader';
 import InnerPageHeader from '../../components/InnerPageHeader';
 import { getCurrency } from '../../utils/currencies.utils';
+import { showSuccessToast } from '../../shared/errors/apiErrorHandler';
 import { useUpsertItemMutation } from '../../store/apis/dataApi';
 import { useAuthUser } from '../../store/hooks';
 import type { Item, RootStackParamList } from '../../types';
@@ -74,7 +75,7 @@ const ItemForm: React.FC = () => {
 
   const [upsertItem, { isLoading }] = useUpsertItemMutation();
 
-  const { control, handleSubmit } = useForm<ItemFormValues>({
+  const { control, handleSubmit, setValue, formState: { isDirty } } = useForm<ItemFormValues>({
     mode: 'onTouched',
     defaultValues: {
       name: item?.name ?? '',
@@ -82,6 +83,19 @@ const ItemForm: React.FC = () => {
       description: item?.description ?? '',
     },
   });
+
+  const savedRef = React.useRef(false);
+  React.useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', (e) => {
+      if (!isDirty || savedRef.current) return;
+      e.preventDefault();
+      Alert.alert('Discard changes?', 'You have unsaved changes. Leave without saving?', [
+        { text: 'Keep editing', style: 'cancel' },
+        { text: 'Discard', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
+      ]);
+    });
+    return unsubscribe;
+  }, [navigation, isDirty]);
 
   const onSubmit = async (values: ItemFormValues): Promise<void> => {
     const price = parseFloat(values.price);
@@ -98,7 +112,8 @@ const ItemForm: React.FC = () => {
         ...(item?._id && { _id: item._id }),
       };
       await upsertItem(payload).unwrap();
-      Alert.alert('Success', 'Item successfully saved.');
+      savedRef.current = true;
+      showSuccessToast('Item successfully saved.');
       navigation.goBack();
     } catch (err: any) {
       Alert.alert('Error', err?.data?.message ?? 'Failed to save item.');
@@ -134,7 +149,16 @@ const ItemForm: React.FC = () => {
               required: 'Price is required',
               validate: (value: string) => (!Number.isNaN(parseFloat(value)) && parseFloat(value) >= 0) || 'Must be a non-negative number',
             }}
-            inputProps={{ placeholder: '0.00', keyboardType: 'decimal-pad' }}
+            inputProps={{
+              placeholder: '0.00',
+              keyboardType: 'decimal-pad',
+              onEndEditing: (e) => {
+                const parsed = parseFloat(e.nativeEvent.text);
+                if (!Number.isNaN(parsed) && parsed >= 0) {
+                  setValue('price', parsed.toFixed(2), { shouldValidate: true });
+                }
+              },
+            }}
           />
           <FormField
             label="Description"

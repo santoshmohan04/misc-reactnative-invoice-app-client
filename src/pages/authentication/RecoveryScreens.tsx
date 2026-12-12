@@ -13,6 +13,7 @@ import {
   useChangePasswordMutation, useConfirmPasswordResetMutation, useRequestPasswordResetMutation,
 } from '../../store/apis/authApi';
 import { passwordError, requestError } from './recoveryUtils';
+import InnerPageHeader from '../../components/InnerPageHeader';
 
 type Navigation = NativeStackNavigationProp<RootStackParamList>;
 
@@ -188,14 +189,18 @@ export const ChangePassword: React.FC = () => {
     }
   };
   return (
-    <Layout title="Change Password" subtitle="All sessions will be signed out after changing your password.">
-      <PasswordField label="Current password" value={current} onChange={setCurrent} />
-      <PasswordField label="New password" value={password} onChange={setPassword} />
-      <PasswordField label="Confirm password" value={confirm} onChange={setConfirm} />
-      {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-      <Action title="Change Password" loading={isLoading} onPress={() => { void submit(); }} />
-      <Link title="Back to Profile" onPress={() => navigation.goBack()} />
-    </Layout>
+    <View style={styles.container}>
+      <InnerPageHeader title="Change Password" />
+      <Layout title="Change Password" subtitle="All sessions will be signed out after changing your password.">
+        <PasswordField label="Current password" value={current} onChange={setCurrent} />
+        <PasswordField label="New password" value={password} onChange={setPassword} />
+        <Text style={styles.helper}>Use at least 8 characters with letters and numbers.</Text>
+        <PasswordField label="Confirm password" value={confirm} onChange={setConfirm} />
+        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+        <Action title="Change Password" loading={isLoading} onPress={() => { void submit(); }} />
+        <Link title="Back to Profile" onPress={() => navigation.goBack()} />
+      </Layout>
+    </View>
   );
 };
 
@@ -212,6 +217,7 @@ const styles = StyleSheet.create({
   passwordInput: { flex: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: '#333' },
   toggle: { justifyContent: 'center', paddingHorizontal: 12 },
   toggleText: { color: '#1E90FF', fontWeight: '600' },
+  helper: { fontSize: 12, color: '#64748b', marginTop: -10, marginBottom: 14 },
   error: { color: '#c0392b', marginBottom: 12 },
   success: { color: '#16723c', marginBottom: 12 },
   button: { backgroundColor: '#1E90FF', borderRadius: 6, minHeight: 48, justifyContent: 'center', alignItems: 'center', marginVertical: 12 },

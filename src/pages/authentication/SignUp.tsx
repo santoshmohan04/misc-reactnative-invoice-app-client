@@ -3,6 +3,7 @@ import {
   View,
   Text,
   TextInput,
+  Pressable,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
@@ -15,6 +16,7 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Button, Text as TamaText } from 'tamagui';
 import { registerSchema, BASE_CURRENCIES, type RegisterFormData } from '@app-types/schemas';
+import { getCurrency } from '../../utils/currencies.utils';
 import { useRegisterMutation } from '@store/apis/authApi';
 import { useAppDispatch, useAuth } from '@store/hooks';
 import { setError as setAuthError } from '@store/slices/authSlice';
@@ -30,6 +32,8 @@ function SignUp() {
   const { isAuthenticated, error: authError } = useAuth();
   
   const [register, { isLoading, error: registerError }] = useRegisterMutation();
+  const [showPassword, setShowPassword] = React.useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = React.useState(false);
   
   const {
     control,
@@ -94,6 +98,8 @@ function SignUp() {
             </View>
           )}
 
+          {/* Account Details */}
+          <Text style={styles.sectionTitle}>Account Details</Text>
           {/* Name Input */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Full Name</Text>
@@ -156,16 +162,26 @@ function SignUp() {
               name="password"
               render={({ field: { value, onChange } }) => (
                 <View>
-                  <TextInput
-                    style={styles.input}
-                    value={value}
-                    onChangeText={onChange}
-                    placeholder="Password"
-                    secureTextEntry
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    textContentType="newPassword"
-                  />
+                  <View style={styles.passwordRow}>
+                    <TextInput
+                      style={styles.passwordInput}
+                      value={value}
+                      onChangeText={onChange}
+                      placeholder="Password"
+                      secureTextEntry={!showPassword}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      textContentType="newPassword"
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                      onPress={() => setShowPassword((prev) => !prev)}
+                      style={styles.passwordToggle}
+                    >
+                      <Text style={styles.passwordToggleText}>{showPassword ? 'Hide' : 'Show'}</Text>
+                    </Pressable>
+                  </View>
                   {errors.password && (
                     <Text style={styles.fieldError}>
                       {errors.password.message}
@@ -184,16 +200,26 @@ function SignUp() {
               name="confirmPassword"
               render={({ field: { value, onChange } }) => (
                 <View>
-                  <TextInput
-                    style={styles.input}
-                    value={value}
-                    onChangeText={onChange}
-                    placeholder="Confirm password"
-                    secureTextEntry
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    textContentType="newPassword"
-                  />
+                  <View style={styles.passwordRow}>
+                    <TextInput
+                      style={styles.passwordInput}
+                      value={value}
+                      onChangeText={onChange}
+                      placeholder="Confirm password"
+                      secureTextEntry={!showConfirmPassword}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      textContentType="newPassword"
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                      onPress={() => setShowConfirmPassword((prev) => !prev)}
+                      style={styles.passwordToggle}
+                    >
+                      <Text style={styles.passwordToggleText}>{showConfirmPassword ? 'Hide' : 'Show'}</Text>
+                    </Pressable>
+                  </View>
                   {errors.confirmPassword && (
                     <Text style={styles.fieldError}>
                       {errors.confirmPassword.message}
@@ -204,6 +230,8 @@ function SignUp() {
             />
           </View>
 
+          {/* Business Details */}
+          <Text style={styles.sectionTitle}>Business Details</Text>
           {/* Phone Input */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Phone</Text>
@@ -287,7 +315,7 @@ function SignUp() {
                           value === code && styles.currencyChipActive,
                         ]}
                       >
-                        {code}
+                        {`${code} (${getCurrency(code) ?? code})`}
                       </Text>
                     ))}
                   </View>
@@ -393,6 +421,15 @@ const styles = StyleSheet.create({
     color: '#333',
     marginBottom: 6,
   },
+  sectionTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748b',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginTop: 4,
+    marginBottom: 10,
+  },
   input: {
     borderWidth: 1,
     borderColor: '#ddd',
@@ -402,6 +439,29 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#333',
     backgroundColor: '#fafafa',
+  },
+  passwordRow: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 6,
+    backgroundColor: '#fafafa',
+  },
+  passwordInput: {
+    flex: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: '#333',
+  },
+  passwordToggle: {
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  passwordToggleText: {
+    color: '#1E90FF',
+    fontSize: 13,
+    fontWeight: '600',
   },
   fieldError: {
     color: '#E74C3C',

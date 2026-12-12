@@ -1,0 +1,33 @@
+appId: host.exp.exponent
+---
+# Customers search, empty state, and sort direction
+- tapOn: "Customers"
+- assertVisible: "Customers"
+- tapOn:
+    label: "Search customers"
+- inputText: "Acme"
+- assertVisible: "Acme Inc"
+- inputText: "zzzz"
+- assertVisible: "No customers found. Press the plus button to add new customers."
+- tapOn:
+    label: "Clear search"
+
+- tapOn:
+    label: "Customer sort direction"
+- tapOn: "↓"
+- assertVisible: "↓"
+
+# Items search and price sort
+- tapOn: "Items"
+- assertVisible: "Items"
+- tapOn:
+    label: "Search items"
+- inputText: "Automated"
+- assertVisible: "Automated API test item"
+- tapOn:
+    label: "Clear search"
+
+- tapOn:
+    label: "Sort items by"
+- tapOn: "Sort: price"
+- assertVisible: "Sort: price"

@@ -9,6 +9,7 @@ import { Alert, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Text, XStack } from 'tamagui';
 import { useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useGetInvoicesQuery,
   useGetCustomersQuery,
@@ -28,6 +29,7 @@ interface MainPageHeaderProps {
  */
 const MainPageHeader: React.FC<MainPageHeaderProps> = ({ title = '' }) => {
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const token = useAuthToken();
 
   // RTK Query hooks for data
@@ -74,7 +76,7 @@ const MainPageHeader: React.FC<MainPageHeaderProps> = ({ title = '' }) => {
     userQuery.isFetching;
 
   return (
-    <XStack style={styles.header}>
+    <XStack style={[styles.header, { paddingTop: insets.top, height: 56 + insets.top }]}>
       <Button
         chromeless
         onPress={handleNavigateToProfile}

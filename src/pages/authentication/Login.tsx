@@ -3,6 +3,7 @@ import {
   View,
   Text,
   TextInput,
+  Pressable,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
@@ -30,6 +31,8 @@ function Login() {
   const { isAuthenticated, error: authError } = useAuth();
   
   const [login, { isLoading, error: loginError }] = useLoginMutation();
+  const [showPassword, setShowPassword] = React.useState(false);
+  const passwordRef = React.useRef<React.ComponentRef<typeof TextInput> | null>(null);
   
   const {
     control,
@@ -100,6 +103,8 @@ function Login() {
                     autoCapitalize="none"
                     autoCorrect={false}
                     textContentType="emailAddress"
+                    returnKeyType="next"
+                    onSubmitEditing={() => passwordRef.current?.focus()}
                   />
                   {errors.email && (
                     <Text style={styles.fieldError}>
@@ -119,16 +124,29 @@ function Login() {
               name="password"
               render={({ field: { value, onChange } }) => (
                 <View>
-                  <TextInput
-                    style={styles.input}
-                    value={value}
-                    onChangeText={onChange}
-                    placeholder="Password"
-                    secureTextEntry
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    textContentType="password"
-                  />
+                  <View style={styles.passwordRow}>
+                    <TextInput
+                      ref={passwordRef}
+                      style={styles.passwordInput}
+                      value={value}
+                      onChangeText={onChange}
+                      placeholder="Password"
+                      secureTextEntry={!showPassword}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      textContentType="password"
+                      returnKeyType="done"
+                      onSubmitEditing={() => { void handleSubmit(onSubmit)(); }}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                      onPress={() => setShowPassword((prev) => !prev)}
+                      style={styles.passwordToggle}
+                    >
+                      <Text style={styles.passwordToggleText}>{showPassword ? 'Hide' : 'Show'}</Text>
+                    </Pressable>
+                  </View>
                   {errors.password && (
                     <Text style={styles.fieldError}>
                       {errors.password.message}
@@ -248,6 +266,29 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#333',
     backgroundColor: '#fafafa',
+  },
+  passwordRow: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 6,
+    backgroundColor: '#fafafa',
+  },
+  passwordInput: {
+    flex: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: '#333',
+  },
+  passwordToggle: {
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  passwordToggleText: {
+    color: '#1E90FF',
+    fontSize: 13,
+    fontWeight: '600',
   },
   fieldError: {
     color: '#E74C3C',

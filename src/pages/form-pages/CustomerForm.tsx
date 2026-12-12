@@ -7,6 +7,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Loader from '../../components/Loader';
 import InnerPageHeader from '../../components/InnerPageHeader';
 import { useUpsertCustomerMutation } from '../../store/apis/dataApi';
+import { showSuccessToast } from '../../shared/errors/apiErrorHandler';
 import type { Customer, RootStackParamList } from '../../types';
 
 type CustomerFormValues = {
@@ -71,7 +72,7 @@ const CustomerForm: React.FC = () => {
 
   const [upsertCustomer, { isLoading }] = useUpsertCustomerMutation();
 
-  const { control, handleSubmit } = useForm<CustomerFormValues>({
+  const { control, handleSubmit, formState: { isDirty } } = useForm<CustomerFormValues>({
     mode: 'onTouched',
     defaultValues: {
       name: customer?.name ?? '',
@@ -80,6 +81,19 @@ const CustomerForm: React.FC = () => {
       address: customer?.address ?? customer?.addresses?.[0] ?? '',
     },
   });
+
+  const savedRef = React.useRef(false);
+  React.useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', (e) => {
+      if (!isDirty || savedRef.current) return;
+      e.preventDefault();
+      Alert.alert('Discard changes?', 'You have unsaved changes. Leave without saving?', [
+        { text: 'Keep editing', style: 'cancel' },
+        { text: 'Discard', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
+      ]);
+    });
+    return unsubscribe;
+  }, [navigation, isDirty]);
 
   const onSubmit = async (values: CustomerFormValues): Promise<void> => {
     try {
@@ -91,7 +105,8 @@ const CustomerForm: React.FC = () => {
         ...(customer?._id && { _id: customer._id }),
       };
       await upsertCustomer(payload).unwrap();
-      Alert.alert('Success', 'Customer successfully saved.');
+      savedRef.current = true;
+      showSuccessToast('Customer successfully saved.');
       navigation.goBack();
     } catch (err: any) {
       Alert.alert('Error', err?.data?.message ?? 'Failed to save customer.');
@@ -130,7 +145,7 @@ const CustomerForm: React.FC = () => {
                 return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) || 'Please provide a valid email address';
               },
             }}
-            inputProps={{ placeholder: 'Email', keyboardType: 'email-address', autoCapitalize: 'none' }}
+            inputProps={{ placeholder: 'Email', keyboardType: 'email-address', autoCapitalize: 'none', autoComplete: 'email', textContentType: 'emailAddress' }}
           />
           <FormField
             label="Phone *"
@@ -145,10 +160,8 @@ const CustomerForm: React.FC = () => {
                 return true;
               },
             }}
-            inputProps={{ placeholder: 'Phone', keyboardType: 'phone-pad' }}
+            inputProps={{ placeholder: 'Phone', keyboardType: 'phone-pad', autoComplete: 'tel', textContentType: 'telephoneNumber' }}
           />
-        </View>
-        <View style={styles.card}>
           <FormField
             label="Address *"
             control={control}

@@ -105,6 +105,11 @@ const getCategory = (error: unknown): ErrorCategory => {
 
 export const instrumentApiError = (operation: string, error: unknown, details?: Record<string, unknown>): void => {
   const normalized = normalizeApiError(error);
+  if (normalized.originalType === 'AbortError' || normalized.message === 'Aborted') {
+    logger.info('API request aborted', 'api_observability', { operation });
+    return;
+  }
+
   const category = getCategory(error);
   const normalizedDetails = details ?? {
     status: normalized.status,

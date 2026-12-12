@@ -14,6 +14,7 @@ import { useUpsertInvoiceMutation, useGetCustomersQuery, useGetItemsQuery, useLa
 import Loader from '@components/Loader';
 import InnerPageHeader from '@components/InnerPageHeader';
 import RequestErrorState from '@components/RequestErrorState';
+import StatusBadge from '@components/StatusBadge';
 import { useAuthUser } from '@store/hooks';
 import { currencyFractionDigits, formatMoney as formatCurrencyAmount } from '../../utils/money';
 import type { UpsertInvoiceRequest } from '../../types/api';
@@ -725,6 +726,12 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
       </ScrollView>
 
       <View style={styles.footer}>
+        {isEditable && displayedTotals.isValid ? (
+          <View style={styles.stickyTotalRow}>
+            <Text style={styles.stickyTotalLabel}>Total</Text>
+            <Text style={styles.stickyTotalValue}>{formatMoney(displayedTotals.total)}</Text>
+          </View>
+        ) : null}
         <Button
           onPress={() => { void handleSubmit(onSubmit)(); }}
           disabled={
@@ -754,7 +761,10 @@ const IssuedInvoice: React.FC<{ invoice: InvoiceDetail }> = ({ invoice }) => {
     <View style={styles.container}>
       <InnerPageHeader title="Invoice" />
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.sectionLabel}>{data.number}</Text>
+        <View style={styles.detailHeaderRow}>
+          <Text style={styles.sectionLabel}>{data.number}</Text>
+          <StatusBadge status={invoice.status ?? 'issued'} />
+        </View>
         <Text style={styles.totalLine}>Customer: {data.customer}</Text>
         <Text style={styles.totalLine}>Issued: {String(invoice.issued ?? '').split('T')[0]}</Text>
         <Text style={styles.totalLine}>Due: {String(invoice.due ?? '').split('T')[0]}</Text>
@@ -866,6 +876,10 @@ const styles = StyleSheet.create({
   totalLine: { fontSize: 13, marginBottom: 4, color: '#475569' },
   previewNotice: { fontSize: 12, marginBottom: 6, color: '#64748b' },
   footer: { padding: 10, borderTopWidth: 1, borderTopColor: 'rgba(0,0,0,0.06)', backgroundColor: '#fff' },
+  stickyTotalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  stickyTotalLabel: { fontSize: 14, color: '#475569', fontWeight: '600' },
+  stickyTotalValue: { fontSize: 16, color: '#0f172a', fontWeight: '700' },
+  detailHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   saveButton: { width: '100%', backgroundColor: '#2563eb', alignItems: 'center', justifyContent: 'center' },
   saveButtonText: { color: '#fff', fontWeight: '700' },
 });

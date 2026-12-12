@@ -42,15 +42,22 @@ export const stopJsThreadFreezeMonitor = (): void => {
 export const withLatencyMetric = async <T>(
   operationName: string,
   fn: () => T | PromiseLike<T>,
+  isError?: (result: T) => boolean,
 ): Promise<T> => {
   const startedAt = performance.now();
   try {
     const result = await fn();
-    logger.info('API latency measured', 'performance', {
-      operationName,
-      latencyMs: Math.round(performance.now() - startedAt),
-      outcome: 'success',
-    });
+    const failed = isError ? isError(result) : false;
+    const logFn = failed ? logger.warn : logger.info;
+    logFn(
+      failed ? 'API latency measured with failure' : 'API latency measured',
+      'performance',
+      {
+        operationName,
+        latencyMs: Math.round(performance.now() - startedAt),
+        outcome: failed ? 'failure' : 'success',
+      },
+    );
     return result;
   } catch (error) {
     logger.warn('API latency measured with failure', 'performance', {
