@@ -13,6 +13,7 @@ import Loader from '../components/Loader';
 import { useUpdateUserMutation, useLogoutUserMutation } from '../store/apis/authApi';
 import { useAppDispatch, useAuth } from '../store/hooks';
 import { currencies } from '../utils/currencies.utils';
+import { showSuccessToast } from '../shared/errors/apiErrorHandler';
 import type { RootStackParamList } from '../types';
 import { authApi } from '../store/apis/authApi';
 
@@ -58,7 +59,7 @@ const Profile: React.FC = () => {
     async (values: ProfileFormData) => {
       try {
         await updateUser(values).unwrap();
-        Alert.alert('Success', 'Profile successfully updated.');
+        showSuccessToast('Profile successfully updated.');
       } catch (err: any) {
         Alert.alert('Error', err?.data?.message ?? 'Failed to update profile');
       }
@@ -88,6 +89,12 @@ const Profile: React.FC = () => {
       {isUpdating && <Loader />}
       <InnerPageHeader title="Profile" />
       <ScrollView contentContainerStyle={styles.scrollContent}>
+        {user?.name || user?.email ? (
+          <View style={styles.identityCard}>
+            <Text style={styles.identityName}>{user?.name ?? 'Account'}</Text>
+            {user?.email ? <Text style={styles.identityEmail}>{user.email}</Text> : null}
+          </View>
+        ) : null}
         <View style={styles.card}>
           <TextInputField
             control={control}
@@ -160,6 +167,24 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: 12,
     paddingVertical: 16,
+  },
+  identityCard: {
+    backgroundColor: '#eff6ff',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    padding: 14,
+    marginBottom: 12,
+  },
+  identityName: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  identityEmail: {
+    fontSize: 13,
+    color: '#475569',
+    marginTop: 2,
   },
   card: {
     backgroundColor: '#fff',

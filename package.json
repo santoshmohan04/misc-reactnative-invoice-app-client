@@ -8,7 +8,8 @@
     "start:tunnel": "expo start --tunnel -c",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "e2e:maestro": "maestro test .maestro/01_invoices_search_filter.yaml .maestro/02_customers_items.yaml .maestro/03_forms_validation_profile.yaml"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -24,6 +25,7 @@
     "@tamagui/config": "^2.0.0-rc.42",
     "expo": "~58.1.2",
     "expo-constants": "~58.0.16",
+    "expo-file-system": "~58.0.17",
     "expo-font": "~58.0.12",
     "expo-print": "~58.0.9",
     "expo-secure-store": "~58.0.4",

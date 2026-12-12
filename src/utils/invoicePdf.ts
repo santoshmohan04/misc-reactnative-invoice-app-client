@@ -1,5 +1,6 @@
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import { File, Paths } from 'expo-file-system';
 import { formatMoney } from './money';
 
 export type InvoiceDocumentData = {
@@ -129,9 +130,22 @@ export const printInvoice = async (data: InvoiceDocumentData): Promise<void> => 
 
 export const downloadInvoicePdf = async (data: InvoiceDocumentData): Promise<void> => {
   const html = buildInvoiceHtml(data);
+  const name = fileName(data.number);
 
-  const { uri } = await Print.printToFileAsync({ html });
+  const { uri, base64 } = await Print.printToFileAsync({ html, base64: true });
+  let shareUri = uri;
+
+  if (base64) {
+    const target = new File(Paths.cache, name);
+    target.write(base64, { encoding: 'base64' });
+    shareUri = target.uri;
+  }
+
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: fileName(data.number) });
+    await Sharing.shareAsync(shareUri, {
+      mimeType: 'application/pdf',
+      UTI: 'com.adobe.pdf',
+      dialogTitle: name,
+    });
   }
 };

@@ -29,7 +29,9 @@ export const useInvoiceExport = () => {
         const detail = await getInvoice(id).unwrap();
         await action(buildData(detail));
       } catch (e) {
-        Alert.alert('Error', failure);
+        const message = e instanceof Error ? e.message : String(e);
+        console.warn('Invoice export failed:', message);
+        Alert.alert('Error', `${failure}${__DEV__ ? `\n\n${message}` : ''}`);
       }
     },
     [buildData, getInvoice],

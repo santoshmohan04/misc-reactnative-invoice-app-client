@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Button, Text } from 'tamagui';
+import { Ionicons } from '@expo/vector-icons';
 import { Picker } from '@react-native-picker/picker';
 import moment from 'moment';
 import ListView from '../../components/ListView';
+import StatusBadge from '../../components/StatusBadge';
 import EmptyListPlaceHolder from '../../components/EmptyListPlaceHolder';
 import Loader from '../../components/Loader';
 import PageHeader from '../../components/MainPageHeader';
@@ -84,28 +86,56 @@ const Invoices: React.FC = () => {
       <PageHeader title="Invoices" />
       <View style={styles.content}>
         <View style={styles.filters}>
-          <TextInput
-            accessibilityLabel="Search invoices"
-            placeholder="Search invoice or customer"
-            value={searchText}
-            onChangeText={(value) => {
-              setSearchText(value);
-              setPage(1);
-            }}
-            style={styles.search}
-          />
+          <View style={styles.searchWrap}>
+            <TextInput
+              accessibilityLabel="Search invoices"
+              placeholder="Search invoice or customer"
+              value={searchText}
+              onChangeText={(value) => {
+                setSearchText(value);
+                setPage(1);
+              }}
+              style={styles.search}
+            />
+            {searchText.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+                onPress={() => { setSearchText(''); setPage(1); }}
+                style={styles.clearBtn}
+              >
+                <Ionicons name="close-circle" size={18} color="#64748b" />
+              </Pressable>
+            ) : null}
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipsRow}
+          >
+            {[
+              { label: 'All', value: '' },
+              { label: 'Draft', value: 'draft' },
+              { label: 'Issued', value: 'issued' },
+              { label: 'Paid', value: 'paid' },
+              { label: 'Void', value: 'void' },
+              { label: 'Archived', value: 'archived' },
+            ].map((chip) => {
+              const active = status === chip.value;
+              return (
+                <Pressable
+                  key={chip.label}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => { setStatus(chip.value); setPage(1); }}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{chip.label}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
           <View style={styles.filterRow}>
-            <Picker
-              accessibilityLabel="Filter invoice status"
-              selectedValue={status}
-              onValueChange={(value) => { setStatus(String(value)); setPage(1); }}
-              style={styles.filterPicker}
-            >
-              <Picker.Item label="All statuses" value="" />
-              {['draft', 'issued', 'paid', 'void', 'archived'].map((value) => (
-                <Picker.Item key={value} label={value} value={value} />
-              ))}
-            </Picker>
             <Picker
               accessibilityLabel="Sort invoices by"
               selectedValue={sortBy}
@@ -128,6 +158,7 @@ const Invoices: React.FC = () => {
           </View>
         </View>
         <FlatList
+          contentContainerStyle={styles.listContent}
           ListEmptyComponent={isError
             ? <RequestErrorState onRetry={() => { void refetch(); }} />
             : isLoading || isFetching || refreshing || !searchSettled
@@ -147,6 +178,7 @@ const Invoices: React.FC = () => {
               subtitle={invoice.number}
               right={formatMoney(invoice.total, invoice.currency ?? currency)}
               rightSub={moment(invoice.issued).format('DD/MM/YYYY')}
+              badge={<StatusBadge status={invoice.status} />}
               handleClickEvent={() => Actions.invoiceForm({ invoice })}
               actions={[
                 { label: 'Print', onPress: () => print(invoice) },
@@ -168,10 +200,25 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { flex: 1 },
   filters: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
-  search: { minHeight: 40, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingHorizontal: 10 },
+  searchWrap: { position: 'relative', justifyContent: 'center' },
+  search: { minHeight: 40, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingLeft: 10, paddingRight: 34 },
+  clearBtn: { position: 'absolute', right: 6, padding: 6 },
+  chipsRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+  chip: {
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: '#fff',
+  },
+  chipActive: { borderColor: '#2563eb', backgroundColor: '#2563eb' },
+  chipText: { fontSize: 12, fontWeight: '600', color: '#334155' },
+  chipTextActive: { color: '#fff' },
   filterRow: { flexDirection: 'row', alignItems: 'center' },
-  filterPicker: { flex: 1, height: 42 },
-  directionPicker: { width: 68, height: 42 },
+  filterPicker: { flex: 1, height: 54 },
+  directionPicker: { width: 76, height: 54 },
+  listContent: { paddingBottom: 96 },
   loadingMore: { padding: 12, textAlign: 'center', color: '#64748b' },
   fab: {
     position: 'absolute',

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Button, Text } from 'tamagui';
+import { Ionicons } from '@expo/vector-icons';
 import { Picker } from '@react-native-picker/picker';
 import ListView from '../../components/ListView';
 import EmptyListPlaceHolder from '../../components/EmptyListPlaceHolder';
@@ -72,13 +73,25 @@ const Customers: React.FC = () => {
       <PageHeader title="Customers" />
       <View style={styles.content}>
         <View style={styles.filters}>
-          <TextInput
-            accessibilityLabel="Search customers"
-            placeholder="Search name, email or phone"
-            value={searchText}
-            onChangeText={(value) => { setSearchText(value); setPage(1); }}
-            style={styles.search}
-          />
+          <View style={styles.searchWrap}>
+            <TextInput
+              accessibilityLabel="Search customers"
+              placeholder="Search name, email or phone"
+              value={searchText}
+              onChangeText={(value) => { setSearchText(value); setPage(1); }}
+              style={styles.search}
+            />
+            {searchText.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+                onPress={() => { setSearchText(''); setPage(1); }}
+                style={styles.clearBtn}
+              >
+                <Ionicons name="close-circle" size={18} color="#64748b" />
+              </Pressable>
+            ) : null}
+          </View>
           <View style={styles.filterRow}>
             <Picker
               accessibilityLabel="Sort customers by"
@@ -102,6 +115,7 @@ const Customers: React.FC = () => {
           </View>
         </View>
         <FlatList
+          contentContainerStyle={styles.listContent}
           ListEmptyComponent={isError
             ? <RequestErrorState onRetry={() => { void refetch(); }} />
             : isLoading || isFetching || refreshing || !searchSettled
@@ -118,7 +132,11 @@ const Customers: React.FC = () => {
           renderItem={({ item: customer }) => (
             <ListView
               title={customer.name}
-              subtitle={`${customer.number_invoices || 0} invoices`}
+              subtitle={
+                search && (customer.email || customer.phone)
+                  ? `${customer.number_invoices || 0} ${customer.number_invoices === 1 ? 'invoice' : 'invoices'} • ${customer.email || customer.phone}`
+                  : `${customer.number_invoices || 0} ${customer.number_invoices === 1 ? 'invoice' : 'invoices'}`
+              }
               right={formatMoney(customer.total, currency)}
               handleClickEvent={() => Actions.customerForm({ customer })}
             />
@@ -137,10 +155,13 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { flex: 1 },
   filters: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
-  search: { minHeight: 40, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingHorizontal: 10 },
+  searchWrap: { position: 'relative', justifyContent: 'center' },
+  search: { minHeight: 40, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingLeft: 10, paddingRight: 34 },
+  clearBtn: { position: 'absolute', right: 6, padding: 6 },
   filterRow: { flexDirection: 'row', alignItems: 'center' },
-  filterPicker: { flex: 1, height: 42 },
-  directionPicker: { width: 68, height: 42 },
+  filterPicker: { flex: 1, height: 54 },
+  directionPicker: { width: 76, height: 54 },
+  listContent: { paddingBottom: 96 },
   loadingMore: { padding: 12, textAlign: 'center', color: '#64748b' },
   fab: {
     position: 'absolute',

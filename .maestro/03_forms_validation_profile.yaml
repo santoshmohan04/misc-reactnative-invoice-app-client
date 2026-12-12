@@ -1,0 +1,38 @@
+appId: host.exp.exponent
+---
+# ItemForm empty validation
+- tapOn: "Items"
+- tapOn: "+"
+- assertVisible: "Item"
+- tapOn: "Save"
+- assertVisible: "Name is required"
+- assertVisible: "Price is required"
+- tapOn:
+    label: "Go back"
+
+# CustomerForm empty validation
+- tapOn: "Customers"
+- tapOn: "+"
+- assertVisible: "Customer"
+- tapOn: "Save"
+- assertVisible: "Customer name is required"
+- assertVisible: "Email is required"
+- assertVisible: "Phone number is required"
+- assertVisible: "Address is required"
+- tapOn:
+    label: "Go back"
+
+# Profile identity card & Change Password validation
+- tapOn:
+    label: "Navigate to profile"
+- assertVisible: "Profile"
+- assertVisible: "markrayn@gmail.com"
+- tapOn: "Change Password"
+- assertVisible: "Change Password"
+- tapOn:
+    text: "Change Password"
+    index: 1
+- assertVisible: "Enter your current password (up to 128 characters)."
+- tapOn: "Back to Profile"
+- tapOn:
+    label: "Go back"

@@ -1,0 +1,17 @@
+# Optional login flow (run separately when signed out)
+appId: host.exp.exponent
+env:
+  TEST_EMAIL: ${TEST_EMAIL}
+  TEST_PASSWORD: ${TEST_PASSWORD}
+---
+- assertVisible: "Welcome Back"
+- tapOn: "Sign In"
+- assertVisible: "Email is required"
+- assertVisible: "Password is required"
+- tapOn: "Email"
+- inputText: ${TEST_EMAIL}
+- tapOn: "Password"
+- inputText: ${TEST_PASSWORD}
+- hideKeyboard
+- tapOn: "Sign In"
+- assertVisible: "Invoices"

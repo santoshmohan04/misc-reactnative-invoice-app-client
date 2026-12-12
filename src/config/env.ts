@@ -27,7 +27,19 @@ const ENV = {
 
 type EnvironmentType = 'dev' | 'staging' | 'prod';
 
-const runtimeEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
+declare const process: {
+  env: {
+    EXPO_PUBLIC_ENV?: string;
+    EXPO_PUBLIC_API_URL?: string;
+  };
+};
+
+// Expo replaces these direct references in the client bundle. Reading through
+// globalThis.process.env prevents EXPO_PUBLIC_* values from being inlined.
+const runtimeEnv = {
+  EXPO_PUBLIC_ENV: process.env.EXPO_PUBLIC_ENV,
+  EXPO_PUBLIC_API_URL: process.env.EXPO_PUBLIC_API_URL,
+};
 
 // Get environment from process.env or default to production
 const getEnvironment = (): EnvironmentType => {

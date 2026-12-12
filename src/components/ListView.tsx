@@ -6,6 +6,7 @@ interface ListViewProps {
   subtitle?: React.ReactNode;
   right?: React.ReactNode;
   rightSub?: React.ReactNode;
+  badge?: React.ReactNode;
   handleClickEvent?: () => void;
   actions?: Array<{ label: string; onPress: () => void }>;
 }
@@ -18,15 +19,20 @@ const ListView: React.FC<ListViewProps> = ({
   subtitle,
   right,
   rightSub,
+  badge,
   handleClickEvent,
   actions,
 }) => {
   return (
     <View style={styles.row}>
-      <Pressable style={styles.main} onPress={handleClickEvent}>
+      <Pressable
+        accessibilityRole="button"
+        style={styles.main}
+        onPress={handleClickEvent}
+      >
         <View style={styles.body}>
-          <Text>{title}</Text>
-          <Text style={styles.note} numberOfLines={1}>
+          <Text numberOfLines={2} ellipsizeMode="tail">{title}</Text>
+          <Text style={styles.note} numberOfLines={1} ellipsizeMode="tail">
             {subtitle}
           </Text>
         </View>
@@ -37,12 +43,18 @@ const ListView: React.FC<ListViewProps> = ({
               {rightSub}
             </Text>
           ) : null}
+          {badge ? <View style={styles.badgeWrap}>{badge}</View> : null}
         </View>
       </Pressable>
       {actions?.length ? (
         <View style={styles.actions}>
           {actions.map((a) => (
-            <Pressable key={a.label} onPress={a.onPress} style={styles.actionBtn}>
+            <Pressable
+              key={a.label}
+              accessibilityRole="button"
+              onPress={a.onPress}
+              style={styles.actionBtn}
+            >
               <Text style={styles.actionText}>{a.label}</Text>
             </Pressable>
           ))}
@@ -62,6 +74,7 @@ const styles = StyleSheet.create({
   main: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 12,
   },
   actions: {
     flexDirection: 'row',
@@ -72,10 +85,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(37,99,235,0.4)',
     borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
   actionText: { color: '#2563eb', fontSize: 12, fontWeight: '600' },
+  badgeWrap: { marginTop: 4 },
   body: {
     flex: 1,
   },

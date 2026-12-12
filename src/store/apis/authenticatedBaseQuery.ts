@@ -61,7 +61,11 @@ const runWithMetric = (
   api: BaseQueryApi,
   extraOptions: {},
   operation: string,
-) => withLatencyMetric(operation, () => baseQuery(args, api, extraOptions));
+) => withLatencyMetric(
+  operation,
+  () => baseQuery(args, api, extraOptions),
+  (result) => Boolean(result.error),
+);
 
 export const createAuthenticatedBaseQuery = (
   baseQuery: AuthenticatedBaseQuery,

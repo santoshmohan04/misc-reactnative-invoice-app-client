@@ -1,0 +1,27 @@
+appId: host.exp.exponent
+---
+# Precondition: App is open in Expo Go and signed in on Invoices tab
+- assertVisible: "Invoices"
+- assertVisible: "All"
+- assertVisible: "Draft"
+- assertVisible: "Issued"
+
+# Status chip filtering
+- tapOn: "Void"
+- assertVisible: "No invoices found. Press the plus button to add an invoice."
+- tapOn: "Issued"
+- tapOn: "All"
+
+# Search by invoice number and clear
+- tapOn:
+    label: "Search invoices"
+- inputText: "INV-000001"
+- assertVisible: "INV-000001"
+- tapOn:
+    label: "Clear search"
+
+# Sort by total
+- tapOn:
+    label: "Sort invoices by"
+- tapOn: "Sort: total"
+- assertVisible: "Sort: total"

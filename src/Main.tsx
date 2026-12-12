@@ -34,7 +34,7 @@ const Main: React.FC<MainProps> = () => {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle="dark-content" />
       <Routes isLoggedIn={isAuthenticated} />
     </View>
   );
