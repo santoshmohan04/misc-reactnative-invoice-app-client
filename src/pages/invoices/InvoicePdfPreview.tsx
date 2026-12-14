@@ -9,7 +9,7 @@ import type { Invoice } from '../../types/domain';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { radius, spacing } from '../../theme/tokens';
 import { buildInvoiceDocumentData } from '../../features/invoices/utils/invoiceDocument';
-import { deleteInvoicePdf, generateInvoicePdfFile, openInvoicePdf, printInvoice } from '../../utils/invoicePdf';
+import { generateInvoicePdfFile, openInvoicePdf, printInvoice } from '../../utils/invoicePdf';
 
 type PreviewRoute = RouteProp<RootStackParamList, 'invoicePdfPreview'>;
 
@@ -23,26 +23,18 @@ const InvoicePdfPreview: React.FC = () => {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [attempt, setAttempt] = React.useState(0);
-  const generationInProgress = React.useRef(false);
-  const generatedUri = React.useRef<string | null>(null);
-
-  React.useEffect(() => () => {
-    if (generatedUri.current) deleteInvoicePdf(generatedUri.current);
-  }, []);
-
   React.useEffect(() => {
     let active = true;
     setLoading(true);
     setError(null);
     setFileUri(null);
-    if (!invoiceId || generationInProgress.current) {
+    if (!invoiceId) {
       if (!invoiceId) {
         setLoading(false);
         setError('Invoice identifier is missing.');
       }
       return () => { active = false; };
     }
-    generationInProgress.current = true;
     void (async () => {
       try {
         const detail = await getInvoice(invoiceId).unwrap();
@@ -51,13 +43,11 @@ const InvoicePdfPreview: React.FC = () => {
         const documentData = buildInvoiceDocumentData(detail);
         const file = await generateInvoicePdfFile(documentData);
         if (!active) return;
-        generatedUri.current = file.uri;
         setFileUri(file.uri);
       } catch (failure) {
         if (!active) return;
         setError(failure instanceof Error ? failure.message : 'The PDF could not be generated.');
       } finally {
-        generationInProgress.current = false;
         if (active) setLoading(false);
       }
     })();
@@ -117,11 +107,11 @@ const InvoicePdfPreview: React.FC = () => {
               PDF ready
             </Text>
             <Text style={{ color: colors.textSecondary, fontSize: 13, textAlign: 'center', marginTop: 6 }}>
-              Open the generated document using the device PDF viewer or share sheet.
+              Open or share the generated PDF using an available device viewer or share option.
             </Text>
           </View>
           <View style={{ gap: spacing.sm }}>
-            <AppButton title="Open PDF" disabled={!fileUri} onPress={() => { void openPdf(); }} />
+            <AppButton title="Open or Share PDF" disabled={!fileUri} onPress={() => { void openPdf(); }} />
             <AppButton title="Print" variant="outline" disabled={!invoice} onPress={() => { void printPdf(); }} />
           </View>
         </ScrollView>

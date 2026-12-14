@@ -146,15 +146,6 @@ export const openInvoicePdf = async (uri: string): Promise<boolean> => {
   return true;
 };
 
-export const deleteInvoicePdf = (uri: string): void => {
-  try {
-    const file = new File(uri);
-    if (typeof file.delete === 'function') file.delete();
-  } catch {
-    // Cache cleanup is best-effort and must not affect document sharing.
-  }
-};
-
 export const printInvoice = async (data: InvoiceDocumentData): Promise<void> => {
   const html = buildInvoiceHtml(data);
 

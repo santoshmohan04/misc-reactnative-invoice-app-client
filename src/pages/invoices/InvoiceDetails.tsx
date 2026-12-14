@@ -1,7 +1,6 @@
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useRoute, type RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import InnerPageHeader from '../../components/InnerPageHeader';
 import StatusBadge from '../../components/StatusBadge';
@@ -17,8 +16,6 @@ import { Actions } from '../../utils/NavigationService';
 import { useInvoiceExport } from '../../features/invoices/hooks/useInvoiceExport';
 
 type DetailsRoute = RouteProp<RootStackParamList, 'invoiceDetails'>;
-type Navigation = NativeStackNavigationProp<RootStackParamList>;
-
 const formatDate = (value: string | number | undefined): string => {
   if (!value) return 'Unavailable';
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
@@ -30,7 +27,6 @@ const formatDate = (value: string | number | undefined): string => {
 
 const InvoiceDetails: React.FC = () => {
   const route = useRoute<DetailsRoute>();
-  const navigation = useNavigation<Navigation>();
   const { colors } = useAppTheme();
   const [getInvoice] = useLazyGetInvoiceQuery();
   const { print, downloadPdf } = useInvoiceExport();
@@ -157,24 +153,24 @@ const InvoiceDetails: React.FC = () => {
             ) : presentation.customer.address ? (
               <Text style={{ color: colors.textSecondary, marginTop: 3 }}>{presentation.customer.address}</Text>
             ) : null}
+          </View>
+        ) : null}
 
-            {presentation.merchant ? (
-              <View style={{
-                borderWidth: 1,
-                borderColor: colors.border,
-                borderRadius: radius.card,
-                backgroundColor: colors.surface,
-                padding: spacing.lg,
-                marginBottom: spacing.md,
-              }}>
-                <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700', marginBottom: spacing.sm }}>From</Text>
-                {presentation.merchant.name ? <Text style={{ color: colors.textPrimary, fontWeight: '600' }}>{presentation.merchant.name}</Text> : null}
-                {presentation.merchant.company ? <Text style={{ color: colors.textSecondary, marginTop: 3 }}>{presentation.merchant.company}</Text> : null}
-                {presentation.merchant.email ? <Text style={{ color: colors.textSecondary, marginTop: 3 }}>{presentation.merchant.email}</Text> : null}
-                {presentation.merchant.phone ? <Text style={{ color: colors.textSecondary, marginTop: 3 }}>{presentation.merchant.phone}</Text> : null}
-                {presentation.merchant.address ? <Text style={{ color: colors.textSecondary, marginTop: 3 }}>{presentation.merchant.address}</Text> : null}
-              </View>
-            ) : null}
+        {presentation.merchant ? (
+          <View style={{
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: radius.card,
+            backgroundColor: colors.surface,
+            padding: spacing.lg,
+            marginBottom: spacing.md,
+          }}>
+            <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700', marginBottom: spacing.sm }}>From</Text>
+            {presentation.merchant.name ? <Text style={{ color: colors.textPrimary, fontWeight: '600' }}>{presentation.merchant.name}</Text> : null}
+            {presentation.merchant.company ? <Text style={{ color: colors.textSecondary, marginTop: 3 }}>{presentation.merchant.company}</Text> : null}
+            {presentation.merchant.email ? <Text style={{ color: colors.textSecondary, marginTop: 3 }}>{presentation.merchant.email}</Text> : null}
+            {presentation.merchant.phone ? <Text style={{ color: colors.textSecondary, marginTop: 3 }}>{presentation.merchant.phone}</Text> : null}
+            {presentation.merchant.address ? <Text style={{ color: colors.textSecondary, marginTop: 3 }}>{presentation.merchant.address}</Text> : null}
           </View>
         ) : null}
 

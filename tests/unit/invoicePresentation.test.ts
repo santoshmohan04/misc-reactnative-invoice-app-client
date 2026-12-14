@@ -85,4 +85,47 @@ describe('invoice presentation', () => {
     expect(presentation.tax).toBe('3.38');
     expect(presentation.total).toBe('48.38');
   });
+
+  test('prefers issuedSnapshot over regular snapshot when both exist', () => {
+    const presentation = presentInvoice({
+      number: 'LIVE-NUMBER',
+      issued: '2026-12-01',
+      due: '2026-12-31',
+      currency: 'USD',
+      snapshot: {
+        invoiceNumber: 'REGULAR-SNAPSHOT',
+        currency: 'USD',
+        totals: { total: '10.00' },
+      },
+      issuedSnapshot: {
+        invoiceNumber: 'ISSUED-SNAPSHOT',
+        currency: 'EUR',
+        totals: { total: '20.00' },
+      },
+      items: [],
+    });
+    expect(presentation.number).toBe('ISSUED-SNAPSHOT');
+    expect(presentation.currency).toBe('EUR');
+    expect(presentation.total).toBe('20.00');
+  });
+
+  test('does not substitute live item data for missing snapshot line fields', () => {
+    const presentation = presentInvoice({
+      number: 'INV-SNAPSHOT',
+      issued: '2026-12-01',
+      due: '2026-12-31',
+      items: [{
+        item: { name: 'Live item name' },
+        quantity: 1,
+        price: '999.00',
+        taxRateBps: 9999,
+      }],
+      snapshot: {
+        items: [{ itemId: 'item-1', quantity: 1, name: 'Historical item' }],
+      },
+    });
+    expect(presentation.lines[0].name).toBe('Historical item');
+    expect(presentation.lines[0].price).toBeUndefined();
+    expect(presentation.lines[0].taxRateBps).toBe(0);
+  });
 });

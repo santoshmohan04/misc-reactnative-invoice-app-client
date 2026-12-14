@@ -61,14 +61,12 @@ export const presentInvoice = (invoice: Invoice): InvoicePresentation => {
   const snapshot = snapshotFor(invoice);
   const snapshotLines = snapshot?.items;
   const sourceLines: Array<InvoiceSnapshotLine | InvoiceItem> =
-    snapshotLines?.length === invoice.items?.length
-      ? (snapshotLines ?? [])
-      : (invoice.items ?? snapshotLines ?? []);
+    snapshotLines ?? invoice.items ?? [];
 
   const lines: InvoicePresentationLine[] = sourceLines.map((line, index) => {
     const liveLine = invoice.items?.[index];
     const snapshotLine = snapshotLines?.[index];
-    const unitPrice = snapshotLine && 'unitPrice' in snapshotLine
+    const unitPrice = snapshotLine
       ? snapshotLine.unitPrice
       : liveLine?.unitPrice ?? liveLine?.price;
 
@@ -77,12 +75,12 @@ export const presentInvoice = (invoice: Invoice): InvoicePresentation => {
       description: snapshotLine ? lineDescription(snapshotLine) : lineDescription(line),
       quantity: Number(line.quantity ?? liveLine?.quantity ?? 0),
       price: unitPrice,
-      subtotal: snapshotLine?.subtotal ?? (liveLine?.subtotal),
-      discount: snapshotLine?.discount ?? liveLine?.discount,
-      taxableAmount: snapshotLine?.taxableAmount ?? liveLine?.taxableAmount,
-      taxRateBps: Number(snapshotLine?.taxRateBps ?? liveLine?.taxRateBps ?? 0),
-      taxAmount: snapshotLine?.taxAmount ?? liveLine?.taxAmount,
-      total: snapshotLine?.total ?? liveLine?.total,
+      subtotal: snapshotLine ? snapshotLine.subtotal : liveLine?.subtotal,
+      discount: snapshotLine ? snapshotLine.discount : liveLine?.discount,
+      taxableAmount: snapshotLine ? snapshotLine.taxableAmount : liveLine?.taxableAmount,
+      taxRateBps: Number(snapshotLine ? snapshotLine.taxRateBps ?? 0 : liveLine?.taxRateBps ?? 0),
+      taxAmount: snapshotLine ? snapshotLine.taxAmount : liveLine?.taxAmount,
+      total: snapshotLine ? snapshotLine.total : liveLine?.total,
     };
   });
 
