@@ -14,6 +14,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Text as TamaText } from 'tamagui';
 import { registerSchema, BASE_CURRENCIES, type RegisterFormData } from '@app-types/schemas';
 import { getCurrency } from '../../utils/currencies.utils';
@@ -28,6 +29,7 @@ import type { RootStackParamList } from '@app-types/navigation';
  */
 function SignUp() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
   const { isAuthenticated, error: authError } = useAuth();
   
@@ -85,7 +87,12 @@ function SignUp() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}
     >
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingTop: 20 + insets.top, paddingBottom: 20 + insets.bottom },
+        ]}
+      >
         <View style={styles.card}>
           {/* Header */}
           <Text style={styles.title}>Create Account</Text>

@@ -5,6 +5,7 @@ import { Button, Text as TText } from 'tamagui';
 import { useForm, useFieldArray, Controller, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigation, useRoute, CommonActions } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import invoiceSchema, { type Invoice } from '../../types/schemas/invoice.schema';
 import InvoiceItemRow from '@features/invoices/components/InvoiceItemRow';
 import { useInvoiceExport } from '@features/invoices/hooks/useInvoiceExport';
@@ -13,6 +14,7 @@ import { draftDisplayTotals, invoiceFormValues, issuedInvoiceValues, loadInvoice
 import { useUpsertInvoiceMutation, useGetCustomersQuery, useGetItemsQuery, useLazyGetInvoiceQuery } from '@store/apis/dataApi';
 import Loader from '@components/Loader';
 import InnerPageHeader from '@components/InnerPageHeader';
+import BottomActionBar from '@components/BottomActionBar';
 import RequestErrorState from '@components/RequestErrorState';
 import StatusBadge from '@components/StatusBadge';
 import { useAuthUser } from '@store/hooks';
@@ -725,7 +727,7 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
         <View style={{ height: 32 }} />
       </ScrollView>
 
-      <View style={styles.footer}>
+      <BottomActionBar>
         {isEditable && displayedTotals.isValid ? (
           <View style={styles.stickyTotalRow}>
             <Text style={styles.stickyTotalLabel}>Total</Text>
@@ -746,7 +748,7 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
         >
           <TText style={styles.saveButtonText}>{isEditable ? 'Save Invoice' : 'Issued invoices cannot be edited'}</TText>
         </Button>
-      </View>
+      </BottomActionBar>
     </View>
   );
 };
@@ -754,13 +756,14 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
 const IssuedInvoice: React.FC<{ invoice: InvoiceDetail }> = ({ invoice }) => {
   const data = issuedInvoiceValues(invoice);
   const { print, downloadPdf } = useInvoiceExport();
+  const insets = useSafeAreaInsets();
   const money = (value: number | string | undefined) => value == null || !data.currency
     ? 'Unavailable'
     : formatCurrencyAmount(value, data.currency, data.precision);
   return (
     <View style={styles.container}>
       <InnerPageHeader title="Invoice" />
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: 24 + insets.bottom }]}>
         <View style={styles.detailHeaderRow}>
           <Text style={styles.sectionLabel}>{data.number}</Text>
           <StatusBadge status={invoice.status ?? 'issued'} />
@@ -875,7 +878,6 @@ const styles = StyleSheet.create({
   totals: { marginTop: 16, padding: 12, backgroundColor: '#f1f5f9', borderRadius: 6 },
   totalLine: { fontSize: 13, marginBottom: 4, color: '#475569' },
   previewNotice: { fontSize: 12, marginBottom: 6, color: '#64748b' },
-  footer: { padding: 10, borderTopWidth: 1, borderTopColor: 'rgba(0,0,0,0.06)', backgroundColor: '#fff' },
   stickyTotalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   stickyTotalLabel: { fontSize: 14, color: '#475569', fontWeight: '600' },
   stickyTotalValue: { fontSize: 16, color: '#0f172a', fontWeight: '700' },

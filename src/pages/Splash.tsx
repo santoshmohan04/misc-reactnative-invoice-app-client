@@ -8,6 +8,7 @@ import React, { useEffect, useState } from 'react';
 import { ScrollView, BackHandler, StyleSheet, View, Text } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Logo from '../components/Logo';
 import { useGetInvoicesQuery } from '../store/apis/dataApi';
 import { useGetCustomersQuery } from '../store/apis/dataApi';
@@ -28,6 +29,7 @@ const RETRY_CONFIG = {
  */
 const Splash = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const insets = useSafeAreaInsets();
   
   // RTK Query hooks - automatically manage loading/error states
   const invoicesQuery = useGetInvoicesQuery({ page: 1, limit: 25, sortBy: 'createdAt', sortOrder: 'desc' });
@@ -144,7 +146,12 @@ const Splash = () => {
 
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingTop: insets.top, paddingBottom: insets.bottom },
+        ]}
+      >
         <View style={styles.card}>
           <Logo />
 

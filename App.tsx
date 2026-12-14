@@ -1,6 +1,7 @@
 import 'react-native-reanimated';
 import React from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { Provider } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
 import { TamaguiProvider } from 'tamagui';
@@ -51,18 +52,20 @@ const App: React.FC = () => {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <TamaguiProvider config={tamaguiConfig} defaultTheme="light">
-        <Provider store={store}>
-          <PersistGate loading={<RehydrationLoader />} persistor={persistor}>
-            <ErrorBoundary>
-              <GlobalToastHost />
-              <React.Profiler id="root-app" onRender={onRender}>
-                <Main />
-              </React.Profiler>
-            </ErrorBoundary>
-          </PersistGate>
-        </Provider>
-      </TamaguiProvider>
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+        <TamaguiProvider config={tamaguiConfig} defaultTheme="light">
+          <Provider store={store}>
+            <PersistGate loading={<RehydrationLoader />} persistor={persistor}>
+              <ErrorBoundary>
+                <GlobalToastHost />
+                <React.Profiler id="root-app" onRender={onRender}>
+                  <Main />
+                </React.Profiler>
+              </ErrorBoundary>
+            </PersistGate>
+          </Provider>
+        </TamaguiProvider>
+      </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 };

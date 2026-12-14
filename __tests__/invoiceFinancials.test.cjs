@@ -41,6 +41,7 @@ const { buildInvoiceHtml } = loadTypeScriptModule(
   {
     'expo-print': {},
     'expo-sharing': {},
+    'expo-file-system': {},
     './money': money,
   },
 );

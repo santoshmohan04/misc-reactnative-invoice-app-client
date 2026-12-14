@@ -9,6 +9,12 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:unit": "jest",
+    "test:coverage": "jest --coverage",
+    "test:node": "node --test __tests__/*.test.cjs",
+    "test:ci": "npm run typecheck && npm run test:coverage -- --ci && npm run test:node",
     "e2e:maestro": "maestro test .maestro/01_invoices_search_filter.yaml .maestro/02_customers_items.yaml .maestro/03_forms_validation_profile.yaml"
   },
   "dependencies": {
@@ -49,7 +55,12 @@
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
+    "@react-native/jest-preset": "^0.88.2",
+    "@testing-library/react-native": "^14.1.1",
+    "@types/jest": "^30.0.0",
     "@types/react": "~19.3.0",
+    "jest": "^30.5.2",
+    "jest-expo": "^58.0.16",
     "typescript": "~6.0.3"
   },
   "private": true

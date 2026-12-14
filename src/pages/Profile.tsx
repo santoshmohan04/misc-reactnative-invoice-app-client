@@ -5,6 +5,7 @@ import { Controller } from 'react-hook-form';
 import { Button, Text as TText } from 'tamagui';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useZodForm } from '../shared/forms/hooks/useZodForm';
 import { TextInputField } from '../shared/forms/fields/TextInputField';
 import profileSchema, { type ProfileFormData } from '../shared/validation/profileSchema';
@@ -19,6 +20,7 @@ import { authApi } from '../store/apis/authApi';
 
 const Profile: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const insets = useSafeAreaInsets();
   const auth = useAuth();
   const user = auth?.user;
   const dispatch = useAppDispatch();
@@ -88,7 +90,7 @@ const Profile: React.FC = () => {
     <View style={styles.container}>
       {isUpdating && <Loader />}
       <InnerPageHeader title="Profile" />
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: 16 + insets.bottom }]}>
         {user?.name || user?.email ? (
           <View style={styles.identityCard}>
             <Text style={styles.identityName}>{user?.name ?? 'Account'}</Text>
