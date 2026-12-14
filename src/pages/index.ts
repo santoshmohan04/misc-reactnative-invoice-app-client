@@ -11,6 +11,9 @@ import Profile from './Profile';
 import Dashboard from './main/Dashboard';
 import InvoiceDetails from './invoices/InvoiceDetails';
 import InvoicePdfPreview from './invoices/InvoicePdfPreview';
+import Payments from './payments/Payments';
+import PaymentDetails from './payments/PaymentDetails';
+import ManualPayment from './payments/ManualPayment';
 
 export {
   Login,
@@ -26,4 +29,7 @@ export {
   Dashboard,
   InvoiceDetails,
   InvoicePdfPreview,
+  Payments,
+  PaymentDetails,
+  ManualPayment,
 };

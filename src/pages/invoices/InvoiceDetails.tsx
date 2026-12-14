@@ -14,6 +14,7 @@ import { currencyFractionDigits, formatMoney } from '../../utils/money';
 import { presentInvoice } from '../../features/invoices/utils/invoicePresentation';
 import { Actions } from '../../utils/NavigationService';
 import { useInvoiceExport } from '../../features/invoices/hooks/useInvoiceExport';
+import { InvoicePaymentSummary } from '../../features/invoices/components/InvoicePaymentSummary';
 
 type DetailsRoute = RouteProp<RootStackParamList, 'invoiceDetails'>;
 const formatDate = (value: string | number | undefined): string => {
@@ -233,6 +234,8 @@ const InvoiceDetails: React.FC = () => {
             </View>
           ))}
         </View>
+
+        <InvoicePaymentSummary invoice={invoice} />
 
         {presentation.notes ? (
           <View style={{

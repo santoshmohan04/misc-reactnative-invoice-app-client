@@ -12,6 +12,7 @@ const NavBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
   const tabConfig: Record<string, { label: string; icon: React.ComponentProps<typeof Ionicons>['name'] }> = {
     dashboard: { label: 'Dashboard', icon: 'grid-outline' },
     invoices: { label: 'Invoices', icon: 'receipt-outline' },
+    payments: { label: 'Payments', icon: 'wallet-outline' },
     customers: { label: 'Customers', icon: 'people-outline' },
     items: { label: 'Items', icon: 'cube-outline' },
   };

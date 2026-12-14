@@ -26,6 +26,9 @@ import {
   Dashboard,
   InvoiceDetails,
   InvoicePdfPreview,
+  Payments,
+  PaymentDetails,
+  ManualPayment,
 } from '../pages/index';
 import type { BottomTabParamList, RootStackParamList } from '../types';
 import { ChangePassword, ForgotPassword, ResetPassword, ResetTokenContext } from '../pages/authentication/RecoveryScreens';
@@ -46,6 +49,7 @@ const HomeTabs: React.FC = () => {
     >
       <Tab.Screen name="dashboard" component={Dashboard} />
       <Tab.Screen name="invoices" component={Invoices} />
+      <Tab.Screen name="payments" component={Payments} />
       <Tab.Screen name="customers" component={Customers} />
       <Tab.Screen name="items" component={Items} />
     </Tab.Navigator>
@@ -65,6 +69,8 @@ const AppStack: React.FC = () => {
       <Stack.Screen name="invoiceForm" component={InvoiceForm} />
       <Stack.Screen name="invoiceDetails" component={InvoiceDetails} />
       <Stack.Screen name="invoicePdfPreview" component={InvoicePdfPreview} />
+      <Stack.Screen name="paymentDetails" component={PaymentDetails} />
+      <Stack.Screen name="manualPayment" component={ManualPayment} />
       <Stack.Screen name="profile" component={Profile} />
       <Stack.Screen name="change-password" component={ChangePassword} />
       <Stack.Screen name="reset-password" component={ResetPassword} />

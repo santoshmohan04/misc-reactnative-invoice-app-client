@@ -197,13 +197,15 @@ export interface UpsertInvoiceResponse {
  * Payment DTOs
  */
 export interface CreatePaymentRequest {
-  invoiceId: string;
-  amount: number;
+  invoice: string;
+  amount: string;
+  currency?: string;
+  method?: 'card' | 'cash' | 'bank_transfer' | 'check';
+  status?: 'pending' | 'completed' | 'failed' | 'cancelled';
 }
 
 export interface CreatePaymentResponse {
   payment: Payment;
-  paymentLink: string;
 }
 
 export interface SendInvoiceEmailRequest {

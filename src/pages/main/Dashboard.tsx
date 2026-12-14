@@ -1,10 +1,10 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useGetInvoicesQuery } from '../../store/apis/dataApi';
+import { useGetInvoicesQuery, useGetPaymentStatisticsQuery, useGetPaymentsByStatusQuery } from '../../store/apis/dataApi';
 import { useAuthUser } from '../../store/hooks';
 import { Actions } from '../../utils/NavigationService';
-import { formatMoney } from '../../utils/money';
+import { currencyFractionDigits, formatMoney } from '../../utils/money';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { spacing } from '../../theme/tokens';
 import { AppErrorMessage } from '../../shared/components/AppErrorMessage';
@@ -26,6 +26,8 @@ const Dashboard: React.FC = () => {
     sortOrder: 'desc' as const,
   }), []);
   const { data, isLoading, isFetching, isError, refetch } = useGetInvoicesQuery(queryArgs);
+  const paymentStatsQuery = useGetPaymentStatisticsQuery();
+  const pendingPaymentsQuery = useGetPaymentsByStatusQuery({ status: 'pending', page: 1, limit: 1 });
 
   const invoices = data?.invoices ?? [];
   const metrics = React.useMemo(
@@ -46,14 +48,15 @@ const Dashboard: React.FC = () => {
     { label: 'Add customer', icon: 'person-add-outline' as const, onPress: () => Actions.customerForm({ customer: null }) },
     { label: 'Add item', icon: 'cube-outline' as const, onPress: () => Actions.itemForm({ item: null }) },
     { label: 'View invoices', icon: 'receipt-outline' as const, onPress: Actions.invoices },
+    { label: 'View payments', icon: 'wallet-outline' as const, onPress: Actions.payments },
   ];
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MainPageHeader
         title="Dashboard"
-        onRefresh={() => { void refetch(); }}
-        isRefreshing={isFetching}
+        onRefresh={() => { void refetch(); void paymentStatsQuery.refetch(); void pendingPaymentsQuery.refetch(); }}
+        isRefreshing={isFetching || paymentStatsQuery.isFetching || pendingPaymentsQuery.isFetching}
       />
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -100,6 +103,24 @@ const Dashboard: React.FC = () => {
                     : undefined
                 }
               />
+              <DashboardSummaryCard
+                label="Payments"
+                value={String(paymentStatsQuery.data?.totalPayments ?? 0)}
+                icon="wallet-outline"
+              />
+              <DashboardSummaryCard
+                label="Pending payments"
+                value={String(pendingPaymentsQuery.data?.pagination?.totalItems ?? 0)}
+                icon="time-outline"
+              />
+              {paymentStatsQuery.data?.byCurrency.map((row) => (
+                <DashboardSummaryCard
+                  key={row.currency}
+                  label={`${row.currency} collected`}
+                  value={row.totalAmount == null ? 'Unavailable' : formatMoney(row.totalAmount, row.currency, currencyFractionDigits(row.currency))}
+                  icon="cash-outline"
+                />
+              ))}
             </View>
 
             <View style={{ marginBottom: spacing.lg }}>

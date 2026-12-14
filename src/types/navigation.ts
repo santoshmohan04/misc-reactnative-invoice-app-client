@@ -26,6 +26,9 @@ export type AppStackParamList = {
   invoiceForm: { invoice?: Invoice | null; newNumber?: string } | undefined;
   invoiceDetails: { invoiceId: string };
   invoicePdfPreview: { invoiceId: string };
+  payments: undefined;
+  paymentDetails: { paymentId: string };
+  manualPayment: { invoiceId?: string } | undefined;
   customerForm: { customer?: Customer | null } | undefined;
   itemForm: { item?: Item | null } | undefined;
 };
@@ -36,6 +39,7 @@ export type AppStackParamList = {
 export type BottomTabParamList = {
   dashboard: undefined;
   invoices: undefined;
+  payments: undefined;
   customers: undefined;
   items: undefined;
 };

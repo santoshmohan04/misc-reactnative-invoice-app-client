@@ -28,6 +28,13 @@ jest.mock('../../../src/components/InnerPageHeader', () => {
 
 jest.mock('../../../src/store/apis/dataApi', () => ({
   useLazyGetInvoiceQuery: () => [mockLazyTrigger],
+  useGetInvoicePaymentsQuery: () => ({
+    data: { payments: [], pagination: undefined },
+    isLoading: false,
+    isFetching: false,
+    isError: false,
+    refetch: jest.fn(),
+  }),
 }));
 
 jest.mock('../../../src/features/invoices/hooks/useInvoiceExport', () => ({
@@ -41,6 +48,8 @@ jest.mock('../../../src/utils/NavigationService', () => ({
   Actions: {
     invoicePdfPreview: (params: unknown) => mockPreviewNavigate(params),
     invoiceForm: (params: unknown) => mockEditNavigate(params),
+    manualPayment: jest.fn(),
+    paymentDetails: jest.fn(),
   },
 }));
 
