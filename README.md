@@ -35,6 +35,26 @@ Commands:
 
 Keep `react-dom` aligned with `react`, and `promise` aligned with React Native's version: Tamagui and Sentry import them during native bundling.
 
+## Design system and themes
+
+Authentication and shared UI components use the semantic palette in
+`src/theme/tokens.ts`. Components consume `useAppTheme()` instead of local
+hexadecimal theme colours. Available semantic values include `background`,
+`surface`, `textPrimary`, `textSecondary`, `primary`, `border`, `error`,
+`success`, `inputBackground`, `inputBorder`, and `placeholder`.
+
+The app supports system, light, and dark themes. Users can switch preferences
+from the Login screen; the preference is persisted with AsyncStorage and restored
+before the authenticated or unauthenticated routes render. Tamagui remains the
+existing UI configuration provider, with the resolved light or dark theme passed
+through `TamaguiProvider`.
+
+Reusable authentication components live under `src/shared/components`:
+`AppScreen`, `AppCard`, `AppTextInput`, `AppPasswordInput`, `AppButton`, and
+`AppErrorMessage`. Use these components for new theme-aware forms, and add new
+semantic values centrally in `src/theme/tokens.ts` rather than in individual
+screens.
+
 Invoice line descriptions are read-only catalogue snapshots, not editable per invoice. New lines use the selected item's current description; saved draft lines retain their captured description, and issued invoices retain their frozen snapshots. Edit the catalogue item before adding a new line to use a different description.
 
 ## Structure
