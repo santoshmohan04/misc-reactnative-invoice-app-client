@@ -12,6 +12,7 @@ import { useAppTheme } from '../../theme/ThemeProvider';
 import { radius, spacing } from '../../theme/tokens';
 import { currencyFractionDigits, formatMoney } from '../../utils/money';
 import { Actions } from '../../utils/NavigationService';
+import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
 
 type ManualRoute = RouteProp<RootStackParamList, 'manualPayment'>;
 
@@ -27,13 +28,27 @@ const ManualPayment: React.FC = () => {
   const [method, setMethod] = React.useState<'cash' | 'bank_transfer' | 'check'>('cash');
   const [error, setError] = React.useState('');
   const [submitted, setSubmitted] = React.useState(false);
+  const [success, setSuccess] = React.useState('');
+  const [searchText, setSearchText] = React.useState('');
+  const [invoicePage, setInvoicePage] = React.useState(1);
+  const navigationTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const keyRef = React.useRef('');
   const logicalRequestRef = React.useRef('');
   const [createPayment, createResult] = useCreatePaymentMutation();
 
   const invoiceQuery = useGetInvoiceQuery(initialInvoiceId, { skip: !initialInvoiceId });
+  const search = useDebouncedValue(searchText.trim(), 300);
+  const invoiceListArgs = React.useMemo(() => ({
+    page: invoicePage,
+    limit: 25,
+    search: search || undefined,
+    status: 'issued',
+    sortBy: 'createdAt',
+    sortOrder: 'desc' as const,
+  }), [invoicePage, search]);
   const invoicesQuery = useGetInvoicesQuery(
-    initialInvoiceId ? undefined : { page: 1, limit: 100, sortBy: 'createdAt', sortOrder: 'desc' },
+    invoiceListArgs,
+    { skip: Boolean(initialInvoiceId) },
   );
 
   const selectedInvoice = initialInvoiceId
@@ -45,6 +60,10 @@ const ManualPayment: React.FC = () => {
   const eligible = selectedInvoice?.status === 'issued';
 
   const selectableInvoices = initialInvoiceId ? [] : (invoicesQuery.data?.invoices ?? []).filter((invoice) => invoice.status === 'issued');
+
+  React.useEffect(() => () => {
+    if (navigationTimer.current) clearTimeout(navigationTimer.current);
+  }, []);
 
   const amountIsValid = (value: string): boolean => {
     if (!/^\d+(?:\.\d+)?$/.test(value.trim())) return false;
@@ -62,6 +81,7 @@ const ManualPayment: React.FC = () => {
 
   const submit = async () => {
     setError('');
+    setSuccess('');
     if (!invoiceId) {
       setError('Select an invoice.');
       return;
@@ -94,7 +114,8 @@ const ManualPayment: React.FC = () => {
     try {
       await createPayment({ body, idempotencyKey: keyRef.current }).unwrap();
       setSubmitted(true);
-      Actions.invoiceDetails({ invoiceId });
+      setSuccess('Payment recorded successfully.');
+      navigationTimer.current = setTimeout(() => Actions.invoiceDetails({ invoiceId }), 500);
     } catch (requestError: unknown) {
       setSubmitted(false);
       const record = requestError as { data?: { message?: string; errors?: unknown } };
@@ -113,23 +134,70 @@ const ManualPayment: React.FC = () => {
       <InnerPageHeader title="Record payment" />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxxl }}>
         {!initialInvoiceId ? (
-          <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: radius.card, backgroundColor: colors.surface, marginBottom: spacing.md, paddingHorizontal: spacing.sm }}>
-            <Picker
-              accessibilityLabel="Invoice"
-              selectedValue={invoiceId}
-              onValueChange={(value) => { setInvoiceId(String(value)); setSubmitted(false); }}
-              style={{ height: 52, color: colors.textPrimary }}
-              dropdownIconColor={colors.textSecondary}
-            >
-              <Picker.Item label="Select an issued invoice" value="" color={colors.textPrimary} />
-              {selectableInvoices.map((invoice) => (
-                <Picker.Item key={invoice._id ?? invoice.id} label={invoice.number} value={invoice._id ?? invoice.id} color={colors.textPrimary} />
-              ))}
-            </Picker>
-          </View>
+          <>
+            <AppTextInput
+              label="Search invoices"
+              value={searchText}
+              onChangeText={(value) => {
+                setSearchText(value);
+                setInvoicePage(1);
+                setInvoiceId('');
+                setSubmitted(false);
+              }}
+              placeholder="Invoice number or customer"
+            />
+            {invoicesQuery.isLoading ? (
+              <Text accessibilityLabel="Loading invoices" style={{ color: colors.textSecondary, marginBottom: spacing.md }}>Loading issued invoices...</Text>
+            ) : invoicesQuery.isError ? (
+              <View style={{ marginBottom: spacing.md }}>
+                <Text accessibilityRole="alert" style={{ color: colors.error, marginBottom: spacing.sm }}>Invoices could not be loaded.</Text>
+                <AppButton title="Retry" variant="outline" onPress={() => { void invoicesQuery.refetch(); }} fullWidth={false} />
+              </View>
+            ) : selectableInvoices.length === 0 ? (
+              <Text style={{ color: colors.textSecondary, marginBottom: spacing.md }}>No eligible issued invoices found.</Text>
+            ) : (
+              <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: radius.card, backgroundColor: colors.surface, marginBottom: spacing.sm, paddingHorizontal: spacing.sm }}>
+                <Picker
+                  accessibilityLabel="Invoice"
+                  selectedValue={invoiceId}
+                  onValueChange={(value) => { setInvoiceId(String(value)); setSubmitted(false); setSuccess(''); }}
+                  style={{ height: 52, color: colors.textPrimary }}
+                  dropdownIconColor={colors.textSecondary}
+                >
+                  <Picker.Item label="Select an issued invoice" value="" color={colors.textPrimary} />
+                  {selectableInvoices.map((invoice) => {
+                    const customer = typeof invoice.customer === 'object' ? invoice.customer : null;
+                    const customerLabel = customer?.name || customer?.company || '';
+                    const outstandingLabel = invoice.amount_due === undefined || invoice.amount_due === null
+                      ? 'Outstanding unavailable'
+                      : `Outstanding ${formatMoney(invoice.amount_due, invoice.currency || 'USD', invoice.currencyPrecision ?? currencyFractionDigits(invoice.currency || 'USD'))}`;
+                    return (
+                      <Picker.Item
+                        key={invoice._id ?? invoice.id}
+                        label={[invoice.number, customerLabel, outstandingLabel].filter(Boolean).join(' · ')}
+                        value={invoice._id ?? invoice.id}
+                        color={colors.textPrimary}
+                      />
+                    );
+                  })}
+                </Picker>
+              </View>
+            )}
+            {invoicesQuery.data?.pagination?.hasNextPage ? (
+              <AppButton
+                title="Load more invoices"
+                variant="outline"
+                loading={invoicesQuery.isFetching}
+                onPress={() => setInvoicePage((value) => value + 1)}
+                fullWidth={false}
+              />
+            ) : null}
+          </>
         ) : null}
 
-        {selectedInvoice ? (
+        {initialInvoiceId && invoiceQuery.isLoading ? (
+          <Text accessibilityLabel="Loading invoice" style={{ color: colors.textSecondary, marginBottom: spacing.md }}>Loading invoice...</Text>
+        ) : selectedInvoice ? (
           <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: radius.card, backgroundColor: colors.surface, padding: spacing.lg, marginBottom: spacing.md }}>
             <Text style={{ color: colors.textSecondary, fontSize: 12 }}>Invoice</Text>
             <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700', marginTop: 3 }}>{selectedInvoice.number}</Text>
@@ -137,6 +205,14 @@ const ManualPayment: React.FC = () => {
               Outstanding: {outstanding === undefined ? 'Unavailable' : formatMoney(outstanding, invoiceCurrency, precision)}
             </Text>
           </View>
+        ) : null}
+        {initialInvoiceId && invoiceQuery.isError ? (
+          <Text accessibilityRole="alert" style={{ color: colors.error, marginBottom: spacing.md }}>Invoice could not be loaded.</Text>
+        ) : null}
+        {selectedInvoice && !eligible ? (
+          <Text accessibilityRole="alert" style={{ color: colors.warning, marginBottom: spacing.md }}>
+            This invoice is not eligible. Only issued invoices can receive payments.
+          </Text>
         ) : null}
 
         <AppTextInput
@@ -169,6 +245,9 @@ const ManualPayment: React.FC = () => {
         </View>
 
         {error ? <Text accessibilityRole="alert" style={{ color: colors.error, marginBottom: spacing.md }}>{error}</Text> : null}
+        {success ? (
+          <Text accessibilityRole="alert" style={{ color: colors.success, marginBottom: spacing.md }}>{success}</Text>
+        ) : null}
         <AppButton
           title="Record completed payment"
           onPress={() => { void submit(); }}

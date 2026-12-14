@@ -19,6 +19,14 @@ const formatDate = (value: unknown): string => {
   return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : 'Unavailable';
 };
 
+const paymentDateText = (payment: Payment): string => {
+  if (payment.status === 'completed') {
+    const paid = formatDate(payment.paid_on);
+    return paid === 'Unavailable' ? `Created ${formatDate(payment.createdAt)}` : `Paid ${paid}`;
+  }
+  return `Created ${formatDate(payment.createdAt)}`;
+};
+
 export const InvoicePaymentSummary: React.FC<Props> = ({ invoice }) => {
   const { colors } = useAppTheme();
   const [page, setPage] = React.useState(1);
@@ -54,7 +62,7 @@ export const InvoicePaymentSummary: React.FC<Props> = ({ invoice }) => {
               {formatMoney(payment.amount, payment.currency || currency, payment.currency ? currencyFractionDigits(payment.currency) : precision)}
             </Text>
             <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 3 }}>
-              {payment.method || 'Unavailable'} · {formatDate(payment.paid_on ?? payment.createdAt)}
+              {payment.method || 'Unavailable'} · {paymentDateText(payment)}
             </Text>
           </View>
           <StatusBadge status={payment.status} />

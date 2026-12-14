@@ -17,6 +17,15 @@ const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
   if (key === 'paid') {
     backgroundColor = colors.success;
     textColor = colors.buttonText;
+  } else if (key === 'completed') {
+    backgroundColor = colors.success;
+    textColor = colors.buttonText;
+  } else if (key === 'pending') {
+    backgroundColor = colors.warning;
+    textColor = colors.buttonText;
+  } else if (key === 'failed') {
+    backgroundColor = colors.error;
+    textColor = colors.buttonText;
   } else if (key === 'issued' || key === 'sent') {
     backgroundColor = colors.primary;
     textColor = colors.buttonText;

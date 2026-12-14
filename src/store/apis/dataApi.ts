@@ -213,6 +213,7 @@ export const dataApi = createApi({
       },
       invalidatesTags: (_result, _error, arg) => [
         { type: 'Payment', id: 'LIST' },
+        { type: 'Payment', id: `INVOICE:${arg.body.invoice}` },
         { type: 'PaymentStatistics', id: 'OVERVIEW' },
         { type: 'Invoice', id: arg.body.invoice },
         { type: 'Invoice', id: 'LIST' },

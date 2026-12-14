@@ -105,12 +105,12 @@ const Dashboard: React.FC = () => {
               />
               <DashboardSummaryCard
                 label="Payments"
-                value={String(paymentStatsQuery.data?.totalPayments ?? 0)}
+                value={paymentStatsQuery.isLoading ? 'Loading...' : paymentStatsQuery.isError ? 'Unavailable' : String(paymentStatsQuery.data?.totalPayments ?? 0)}
                 icon="wallet-outline"
               />
               <DashboardSummaryCard
                 label="Pending payments"
-                value={String(pendingPaymentsQuery.data?.pagination?.totalItems ?? 0)}
+                value={pendingPaymentsQuery.isLoading ? 'Loading...' : pendingPaymentsQuery.isError ? 'Unavailable' : String(pendingPaymentsQuery.data?.pagination?.totalItems ?? 0)}
                 icon="time-outline"
               />
               {paymentStatsQuery.data?.byCurrency.map((row) => (
@@ -122,6 +122,23 @@ const Dashboard: React.FC = () => {
                 />
               ))}
             </View>
+            {paymentStatsQuery.isError || pendingPaymentsQuery.isError ? (
+              <View style={{ marginBottom: spacing.md, alignItems: 'center' }}>
+                <Text accessibilityRole="alert" style={{ color: colors.error, textAlign: 'center', marginBottom: spacing.sm }}>
+                  Payment statistics could not be loaded.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    void paymentStatsQuery.refetch();
+                    void pendingPaymentsQuery.refetch();
+                  }}
+                  style={{ minHeight: 44, minWidth: 96, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <Text style={{ color: colors.primary, fontWeight: '700' }}>Retry</Text>
+                </Pressable>
+              </View>
+            ) : null}
 
             <View style={{ marginBottom: spacing.lg }}>
               <Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '700', marginBottom: spacing.sm }}>Quick actions</Text>

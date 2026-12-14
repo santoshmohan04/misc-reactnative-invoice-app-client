@@ -38,6 +38,14 @@ const formatDate = (value: unknown): string => {
   return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : 'Unavailable';
 };
 
+const paymentDateLabel = (payment: Payment): string => {
+  if (payment.status === 'completed') {
+    const paidOn = formatDate(payment.paid_on);
+    return paidOn === 'Unavailable' ? `Created ${formatDate(payment.createdAt)}` : `Paid ${paidOn}`;
+  }
+  return `Created ${formatDate(payment.createdAt)}`;
+};
+
 const Payments: React.FC = () => {
   const { colors } = useAppTheme();
   const [status, setStatus] = React.useState<'' | PaymentStatus>('');
@@ -45,19 +53,18 @@ const Payments: React.FC = () => {
   const [sortOrder, setSortOrder] = React.useState<'asc' | 'desc'>('desc');
   const params = React.useMemo(() => ({ page, limit: 25, sortBy: 'createdAt' as const, sortOrder }), [page, sortOrder]);
 
-  const allQuery = useGetPaymentsQuery(params);
+  const allQuery = useGetPaymentsQuery(params, { skip: status !== '' });
   const statusQuery = useGetPaymentsByStatusQuery(
     status ? { status, ...params } : { status: 'pending', ...params },
+    { skip: status === '' },
   );
   const pendingQuery = useGetPaymentsByStatusQuery({ status: 'pending', page: 1, limit: 1 });
   const statisticsQuery = useGetPaymentStatisticsQuery();
 
   const activeQuery = status ? statusQuery : allQuery;
-  const pageData = activeQuery.data;
+  const pageData = activeQuery.currentData;
   const payments = pageData?.payments ?? [];
   const pagination = pageData?.pagination;
-
-  React.useEffect(() => { setPage(1); }, [status, sortOrder]);
 
   const renderPayment = ({ item }: { item: Payment }) => {
     const invoice = paymentInvoice(item);
@@ -99,7 +106,7 @@ const Payments: React.FC = () => {
             <Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '800' }}>
               {formatMoney(item.amount, currency, precision)}
             </Text>
-            <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 3 }}>{formatDate(item.paid_on ?? item.createdAt)}</Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 3 }}>{paymentDateLabel(item)}</Text>
           </View>
         </View>
       </Pressable>
@@ -113,7 +120,12 @@ const Payments: React.FC = () => {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MainPageHeader
         title="Payments"
-        onRefresh={() => { void activeQuery.refetch(); void statisticsQuery.refetch(); void pendingQuery.refetch(); }}
+        onRefresh={() => {
+          if (page !== 1) setPage(1);
+          else void activeQuery.refetch();
+          void statisticsQuery.refetch();
+          void pendingQuery.refetch();
+        }}
         isRefreshing={activeQuery.isFetching}
       />
       <FlatList
@@ -126,9 +138,11 @@ const Payments: React.FC = () => {
           <View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, margin: spacing.lg, marginBottom: spacing.md }}>
               {[
-                { label: 'Payments', value: String(stats?.totalPayments ?? (pagination?.totalItems ?? 0)) },
-                { label: 'Collected', value: stats?.totalAmount == null ? 'Unavailable' : formatMoney(stats.totalAmount, stats.byCurrency[0]?.currency || 'USD', currencyFractionDigits(stats.byCurrency[0]?.currency || 'USD')) },
-                { label: 'Pending', value: String(pendingCount ?? 0) },
+                { label: 'Payments', value: statisticsQuery.isLoading ? 'Loading...' : statisticsQuery.isError ? 'Unavailable' : String(stats?.totalPayments ?? 0) },
+                { label: 'Collected', value: statisticsQuery.isLoading ? 'Loading...' : statisticsQuery.isError ? 'Unavailable' : stats?.totalAmount == null ? 'See currencies' : formatMoney(stats.totalAmount, stats.byCurrency[0]?.currency || 'USD', currencyFractionDigits(stats.byCurrency[0]?.currency || 'USD')) },
+                { label: 'Pending', value: pendingQuery.isLoading ? 'Loading...' : pendingQuery.isError ? 'Unavailable' : String(pendingCount ?? 0) },
+                { label: 'Completed', value: statisticsQuery.isLoading ? 'Loading...' : statisticsQuery.isError ? 'Unavailable' : String(stats?.successfulPayments ?? 0) },
+                { label: 'Failed', value: statisticsQuery.isLoading ? 'Loading...' : statisticsQuery.isError ? 'Unavailable' : String(stats?.failedPayments ?? 0) },
               ].map((item) => (
                 <View key={item.label} style={{ flexBasis: '48%', minWidth: 150, minHeight: 68, borderWidth: 1, borderColor: colors.border, borderRadius: radius.card, backgroundColor: colors.surface, padding: spacing.sm, justifyContent: 'center' }}>
                   <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '600' }}>{item.label}</Text>
@@ -146,10 +160,16 @@ const Payments: React.FC = () => {
               </View>
             ) : null}
             <View style={{ flexDirection: 'row', marginHorizontal: spacing.lg, marginBottom: spacing.md, borderWidth: 1, borderColor: colors.border, borderRadius: radius.card, backgroundColor: colors.surface }}>
-              <Picker selectedValue={status} onValueChange={(value) => setStatus(value as '' | PaymentStatus)} style={{ flex: 1, height: 48, color: colors.textPrimary }} dropdownIconColor={colors.textSecondary}>
+              <Picker accessibilityLabel="Payment status" selectedValue={status} onValueChange={(value) => {
+                setPage(1);
+                setStatus(value as '' | PaymentStatus);
+              }} style={{ flex: 1, height: 48, color: colors.textPrimary }} dropdownIconColor={colors.textSecondary}>
                 {statuses.map((item) => <Picker.Item key={item.value || 'all'} label={item.label} value={item.value} color={colors.textPrimary} />)}
               </Picker>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Sort ${sortOrder === 'desc' ? 'descending' : 'ascending'}`} onPress={() => setSortOrder((value) => value === 'desc' ? 'asc' : 'desc')} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Sort ${sortOrder === 'desc' ? 'descending' : 'ascending'}`} onPress={() => {
+                setPage(1);
+                setSortOrder((value) => value === 'desc' ? 'asc' : 'desc');
+              }} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
                 <Ionicons name={sortOrder === 'desc' ? 'arrow-down-outline' : 'arrow-up-outline'} size={20} color={colors.primary} />
               </Pressable>
             </View>

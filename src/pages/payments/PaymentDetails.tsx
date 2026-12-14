@@ -56,6 +56,11 @@ const PaymentDetails: React.FC = () => {
   const customerCompany = typeof customer === 'object' ? customer.company : undefined;
   const currency = (payment.currency || populatedInvoice?.currency || 'USD').toUpperCase();
   const precision = populatedInvoice?.currencyPrecision ?? currencyFractionDigits(currency);
+  const dateRows: Array<[string, string]> = payment.status === 'completed'
+    ? [
+        ['Paid / processed', formatDate(payment.paid_on ?? payment.processedAt)],
+      ]
+    : [];
 
   const rows: Array<[string, string]> = [
     ['Payment ID', payment._id ?? payment.id ?? 'Unavailable'],
@@ -65,7 +70,7 @@ const PaymentDetails: React.FC = () => {
     ['Status', payment.status],
     ['Created', formatDate(payment.createdAt)],
     ['Updated', formatDate(payment.updatedAt)],
-    ['Paid / processed', formatDate(payment.paid_on ?? payment.processedAt)],
+    ...dateRows,
   ];
 
   return (
