@@ -6,6 +6,7 @@ import { useNavigation, useRoute, type RouteProp } from '@react-navigation/nativ
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Loader from '../../components/Loader';
 import InnerPageHeader from '../../components/InnerPageHeader';
+import BottomActionBar from '../../components/BottomActionBar';
 import { useUpsertCustomerMutation } from '../../store/apis/dataApi';
 import { showSuccessToast } from '../../shared/errors/apiErrorHandler';
 import type { Customer, RootStackParamList } from '../../types';
@@ -180,11 +181,11 @@ const CustomerForm: React.FC = () => {
         </View>
         <View style={styles.bottomSpacer} />
       </ScrollView>
-      <View style={styles.footer}>
+      <BottomActionBar>
         <Button style={styles.saveButton} onPress={() => { void handleSubmit(onSubmit)(); }}>
           <TText style={styles.saveButtonText}>Save</TText>
         </Button>
-      </View>
+      </BottomActionBar>
     </View>
   );
 };
@@ -209,12 +210,6 @@ const styles = StyleSheet.create({
   fieldWrap: { marginBottom: 8 },
   label: { marginBottom: 4, color: '#475569', fontSize: 13 },
   error: { color: '#f32013', fontSize: 12, marginTop: 2 },
-  footer: {
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(0,0,0,0.08)',
-    backgroundColor: '#ffffff',
-    padding: 10,
-  },
   saveButton: {
     width: '100%',
     backgroundColor: '#2563eb',

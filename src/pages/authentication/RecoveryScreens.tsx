@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { z } from 'zod';
 import type { RootStackParamList } from '../../types';
 import { useAppDispatch, useAuth } from '../../store/hooks';
@@ -22,17 +23,34 @@ export const ResetTokenContext = React.createContext<{
   clear: () => void;
 }>({ token: null, clear: () => undefined });
 
-const Layout: React.FC<React.PropsWithChildren<{ title: string; subtitle?: string }>> = ({ title, subtitle, children }) => (
-  <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-    <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-      <View style={styles.card}>
-        <Text style={styles.title}>{title}</Text>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-        {children}
-      </View>
-    </ScrollView>
-  </KeyboardAvoidingView>
-);
+const Layout: React.FC<React.PropsWithChildren<{ title: string; subtitle?: string; hasHeader?: boolean }>> = ({
+  title,
+  subtitle,
+  hasHeader = false,
+  children,
+}) => {
+  const insets = useSafeAreaInsets();
+  return (
+    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scroll,
+          {
+            paddingTop: hasHeader ? 20 : 20 + insets.top,
+            paddingBottom: 20 + insets.bottom,
+          },
+        ]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.card}>
+          <Text style={styles.title}>{title}</Text>
+          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+          {children}
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+};
 
 const Action: React.FC<{ title: string; onPress: () => void; disabled?: boolean; loading?: boolean }> = ({
   title, onPress, disabled, loading,
@@ -191,7 +209,7 @@ export const ChangePassword: React.FC = () => {
   return (
     <View style={styles.container}>
       <InnerPageHeader title="Change Password" />
-      <Layout title="Change Password" subtitle="All sessions will be signed out after changing your password.">
+      <Layout hasHeader title="Change Password" subtitle="All sessions will be signed out after changing your password.">
         <PasswordField label="Current password" value={current} onChange={setCurrent} />
         <PasswordField label="New password" value={password} onChange={setPassword} />
         <Text style={styles.helper}>Use at least 8 characters with letters and numbers.</Text>

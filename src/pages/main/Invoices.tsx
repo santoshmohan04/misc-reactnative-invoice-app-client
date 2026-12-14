@@ -90,6 +90,7 @@ const Invoices: React.FC = () => {
             <TextInput
               accessibilityLabel="Search invoices"
               placeholder="Search invoice or customer"
+              placeholderTextColor="#64748b"
               value={searchText}
               onChangeText={(value) => {
                 setSearchText(value);
@@ -141,9 +142,10 @@ const Invoices: React.FC = () => {
               selectedValue={sortBy}
               onValueChange={(value) => { setSortBy(String(value)); setPage(1); }}
               style={styles.filterPicker}
+              dropdownIconColor="#475569"
             >
               {['createdAt', 'issued', 'due', 'number', 'total'].map((value) => (
-                <Picker.Item key={value} label={`Sort: ${value}`} value={value} />
+                <Picker.Item key={value} label={`Sort: ${value}`} value={value} color="#0f172a" />
               ))}
             </Picker>
             <Picker
@@ -151,9 +153,10 @@ const Invoices: React.FC = () => {
               selectedValue={sortOrder}
               onValueChange={(value) => { setSortOrder(value as 'asc' | 'desc'); setPage(1); }}
               style={styles.directionPicker}
+              dropdownIconColor="#475569"
             >
-              <Picker.Item label="↓" value="desc" />
-              <Picker.Item label="↑" value="asc" />
+              <Picker.Item label="↓" value="desc" color="#0f172a" />
+              <Picker.Item label="↑" value="asc" color="#0f172a" />
             </Picker>
           </View>
         </View>
@@ -201,7 +204,7 @@ const styles = StyleSheet.create({
   content: { flex: 1 },
   filters: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
   searchWrap: { position: 'relative', justifyContent: 'center' },
-  search: { minHeight: 40, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingLeft: 10, paddingRight: 34 },
+  search: { minHeight: 40, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingLeft: 10, paddingRight: 34, color: '#0f172a', backgroundColor: '#ffffff' },
   clearBtn: { position: 'absolute', right: 6, padding: 6 },
   chipsRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
   chip: {
@@ -216,8 +219,8 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 12, fontWeight: '600', color: '#334155' },
   chipTextActive: { color: '#fff' },
   filterRow: { flexDirection: 'row', alignItems: 'center' },
-  filterPicker: { flex: 1, height: 54 },
-  directionPicker: { width: 76, height: 54 },
+  filterPicker: { flex: 1, height: 54, color: '#0f172a' },
+  directionPicker: { width: 76, height: 54, color: '#0f172a' },
   listContent: { paddingBottom: 96 },
   loadingMore: { padding: 12, textAlign: 'center', color: '#64748b' },
   fab: {
