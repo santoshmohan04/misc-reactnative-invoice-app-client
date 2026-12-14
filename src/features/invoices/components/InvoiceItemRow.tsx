@@ -3,6 +3,8 @@ import { View, TextInput, Text, StyleSheet } from 'react-native';
 import { Controller } from 'react-hook-form';
 import { Picker } from '@react-native-picker/picker';
 import type { InvoiceCalculationLine } from '../utils/calculations';
+import { useAppTheme } from '../../../theme/ThemeProvider';
+import { radius, spacing } from '../../../theme/tokens';
 
 type Props = {
   control: any;
@@ -33,16 +35,22 @@ function InvoiceItemRowInner({
   price,
 }: Props) {
   const prefix = `${name}.${index}`;
+  const { colors } = useAppTheme();
   return (
-    <View style={styles.row}>
-      <View style={styles.colLarge}>
-        <Text style={styles.label}>Item</Text>
+    <View style={[styles.row, { borderTopColor: colors.border }]}>
+      <View style={[styles.colLarge, { marginBottom: spacing.sm }]}>
+        <Text style={[styles.label, { color: colors.textSecondary }]}>Item</Text>
         <TextInput
           accessibilityLabel="Search catalogue items"
           placeholder="Search catalogue"
           value={itemSearch}
           onChangeText={onItemSearchChange}
-          style={styles.search}
+          placeholderTextColor={colors.placeholder}
+          style={[styles.search, {
+            borderColor: colors.inputBorder,
+            backgroundColor: colors.inputBackground,
+            color: colors.textPrimary,
+          }]}
         />
         <Controller
           control={control}
@@ -50,7 +58,10 @@ function InvoiceItemRowInner({
           defaultValue=""
           render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
             <View>
-              <View style={[styles.pickerWrap, error && styles.invalid]}>
+              <View style={[styles.pickerWrap, {
+                borderColor: error ? colors.error : colors.inputBorder,
+                backgroundColor: colors.inputBackground,
+              }]}>
                 <Picker
                   selectedValue={value ?? ''}
                   onValueChange={(itemValue) => {
@@ -58,7 +69,7 @@ function InvoiceItemRowInner({
                     if (onSelectItem(index, selected)) onChange(selected);
                   }}
                   onBlur={onBlur}
-                  style={styles.picker}
+                  style={[styles.picker, { color: colors.textPrimary }]}
                 >
                   <Picker.Item label="Select item" value="" />
                   {itemOptions.map((opt) => (
@@ -66,16 +77,16 @@ function InvoiceItemRowInner({
                   ))}
                 </Picker>
               </View>
-              {error ? <Text style={styles.error}>{error.message}</Text> : null}
+              {error ? <Text style={[styles.error, { color: colors.error }]}>{error.message}</Text> : null}
             </View>
           )}
         />
-        {description ? <Text style={styles.lineBreakdown}>{description}</Text> : null}
-        {price !== undefined ? <Text style={styles.lineBreakdown}>Unit price: {formatMoney(price)}</Text> : null}
+        {description ? <Text style={[styles.lineBreakdown, { color: colors.textSecondary }]}>{description}</Text> : null}
+        {price !== undefined ? <Text style={[styles.lineBreakdown, { color: colors.textSecondary }]}>Unit price: {formatMoney(price)}</Text> : null}
       </View>
 
       <View style={styles.colSmall}>
-        <Text style={styles.label}>Qty</Text>
+        <Text style={[styles.label, { color: colors.textSecondary }]}>Qty</Text>
         <Controller
           control={control}
           name={`${prefix}.quantity` as any}
@@ -83,27 +94,34 @@ function InvoiceItemRowInner({
           render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
             <View>
               <TextInput
-                style={[styles.input, error && styles.invalid]}
+                style={[styles.input, {
+                  borderColor: error ? colors.error : colors.inputBorder,
+                  backgroundColor: colors.inputBackground,
+                  color: colors.textPrimary,
+                }]}
                 value={value != null ? String(value) : ''}
                 onChangeText={(t) => onChange(t === '' ? 0 : Number(t))}
                 onBlur={onBlur}
                 keyboardType="numeric"
               />
-              {error ? <Text style={styles.error}>{error.message}</Text> : null}
+              {error ? <Text style={[styles.error, { color: colors.error }]}>{error.message}</Text> : null}
             </View>
           )}
         />
       </View>
 
       <View style={styles.colSmall}>
-        <Text style={styles.label}>Subtotal</Text>
-        <View style={styles.subtotalWrap}>
-          <Text style={styles.subtotalText}>{linePreview ? formatMoney(linePreview.subtotal) : '--'}</Text>
+        <Text style={[styles.label, { color: colors.textSecondary }]}>Subtotal</Text>
+        <View style={[styles.subtotalWrap, {
+          borderColor: colors.inputBorder,
+          backgroundColor: colors.surfaceSecondary,
+        }]}>
+          <Text style={[styles.subtotalText, { color: colors.textPrimary }]}>{linePreview ? formatMoney(linePreview.subtotal) : '--'}</Text>
         </View>
         {linePreview ? (
           <>
-            <Text style={styles.lineBreakdown}>Discount: {formatMoney(linePreview.discount)}</Text>
-            <Text style={styles.lineBreakdown}>
+            <Text style={[styles.lineBreakdown, { color: colors.textSecondary }]}>Discount: {formatMoney(linePreview.discount)}</Text>
+            <Text style={[styles.lineBreakdown, { color: colors.textSecondary }]}>
               Tax ({(linePreview.taxRateBps / 100).toFixed(2).replace(/\.?0+$/, '')}%): {formatMoney(linePreview.taxAmount)}
             </Text>
           </>
@@ -114,21 +132,19 @@ function InvoiceItemRowInner({
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', marginBottom: 8 },
-  colLarge: { flex: 2 },
-  colSmall: { flex: 1 },
-  label: { fontSize: 12, color: '#475569', marginBottom: 4 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'flex-start', marginBottom: spacing.sm, paddingTop: spacing.sm, borderTopWidth: 1 },
+  colLarge: { flexGrow: 2, flexBasis: 220 },
+  colSmall: { flexGrow: 1, flexBasis: 72 },
+  label: { fontSize: 12, marginBottom: 4 },
   input: {
     minHeight: 40,
     borderWidth: 1,
-    borderColor: 'rgba(15,23,42,0.12)',
     borderRadius: 6,
     paddingHorizontal: 8,
   },
   search: {
     minHeight: 36,
     borderWidth: 1,
-    borderColor: 'rgba(15,23,42,0.12)',
     borderRadius: 6,
     paddingHorizontal: 8,
     marginBottom: 4,
@@ -136,33 +152,27 @@ const styles = StyleSheet.create({
   pickerWrap: {
     minHeight: 40,
     borderWidth: 1,
-    borderColor: 'rgba(15,23,42,0.12)',
     borderRadius: 6,
     justifyContent: 'center',
-    backgroundColor: '#fff',
   },
   picker: {
     minHeight: 40,
   },
-  invalid: { borderColor: '#f32013' },
-  error: { color: '#f32013', fontSize: 12, marginTop: 4 },
+  invalid: {},
+  error: { fontSize: 12, marginTop: 4 },
   subtotalWrap: {
     minHeight: 40,
     borderWidth: 1,
-    borderColor: 'rgba(15,23,42,0.12)',
     borderRadius: 6,
-    backgroundColor: '#f8fafc',
     justifyContent: 'center',
     paddingHorizontal: 8,
   },
   subtotalText: {
     fontSize: 13,
-    color: '#334155',
     fontWeight: '600',
   },
   lineBreakdown: {
     fontSize: 10,
-    color: '#64748b',
     marginTop: 3,
     textAlign: 'right',
   },

@@ -29,6 +29,10 @@ import {
   invoiceDraftKey,
   saveInvoiceWithRecovery,
 } from '@features/invoices/utils/invoiceDraftPersistence';
+import { useAppTheme } from '../../theme/ThemeProvider';
+import { radius, spacing } from '../../theme/tokens';
+import { invoiceFormTitle } from '@features/invoices/utils/invoiceUiUtils';
+import { AppButton } from '../../shared/components/AppButton';
 
 type InvoiceSavePayload = Omit<
   UpsertInvoiceRequest,
@@ -39,12 +43,9 @@ const draftPersistence = new InvoiceDraftPersistence<InvoiceSavePayload>();
 const FIELD_STYLE = {
   minHeight: 40,
   borderWidth: 1,
-  borderColor: 'rgba(15,23,42,0.12)',
   borderRadius: 6,
-  backgroundColor: '#fff',
   paddingHorizontal: 8,
   fontSize: 14,
-  color: '#0f172a',
 };
 
 type FormValues = Invoice & { issued: string | Date; due: string | Date };
@@ -70,11 +71,14 @@ const invoiceFromResponse = (response: unknown): Record<string, unknown> | null 
   return asRecord(root?.invoice) ?? asRecord(data?.invoice) ?? data ?? root;
 };
 
-const FieldError: React.FC<{ message?: string }> = ({ message }) =>
-  message ? <Text style={styles.fieldError}>{message}</Text> : null;
+const FieldError: React.FC<{ message?: string }> = ({ message }) => {
+  const { colors } = useAppTheme();
+  return message ? <Text style={[styles.fieldError, { color: colors.error }]}>{message}</Text> : null;
+};
 
 const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) => {
   const navigation = useNavigation();
+  const { colors } = useAppTheme();
   const isEditMode = Boolean(invoice?._id ?? invoice?.id);
   const invoiceStatus = invoice?.status;
   const isEditable = !invoice || !invoiceStatus || invoiceStatus === 'draft';
@@ -552,24 +556,34 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
   }, [draftKey, formState.isDirty, navigation, showStorageError]);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       {(isLoading || isSaving) && <Loader />}
-      <InnerPageHeader title="Invoice" />
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.card}>
-          <Text style={styles.label}>Invoice Number</Text>
+      <InnerPageHeader title={invoiceFormTitle(invoice)} />
+      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingHorizontal: spacing.lg, paddingTop: spacing.lg }]}>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.card }]}>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>Invoice Number</Text>
           <Controller
             control={control}
             name="number"
             render={({ field: { value } }) => (
-              <TextInput style={[FIELD_STYLE, styles.readOnly]} value={value} editable={false} selectTextOnFocus={false} />
+              <TextInput
+                style={[FIELD_STYLE, styles.readOnly, {
+                  borderColor: colors.border,
+                  backgroundColor: colors.surfaceSecondary,
+                  color: colors.textSecondary,
+                }]}
+                value={value}
+                editable={false}
+                selectTextOnFocus={false}
+              />
             )}
           />
           <FieldError message={formState.errors.number?.message} />
         </View>
 
-        <View style={styles.card}>
-          <Text style={styles.label}>Customer *</Text>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.card }]}>
+          <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>Customer</Text>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>Customer *</Text>
           <Controller
             control={control}
             name="customer"
@@ -580,9 +594,17 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
                   placeholder="Search customers"
                   value={customerSearchText}
                   onChangeText={setCustomerSearchText}
-                  style={styles.selectionSearch}
+                  placeholderTextColor={colors.placeholder}
+                  style={[styles.selectionSearch, {
+                    borderColor: colors.inputBorder,
+                    backgroundColor: colors.inputBackground,
+                    color: colors.textPrimary,
+                  }]}
                 />
-                <View style={[styles.pickerWrap, formState.errors.customer && styles.invalid]}>
+                <View style={[styles.pickerWrap, {
+                  borderColor: formState.errors.customer ? colors.error : colors.inputBorder,
+                  backgroundColor: colors.inputBackground,
+                }]}>
                   <Picker
                     selectedValue={typeof value === 'string' ? value : ''}
                     onValueChange={(selectedValue) => {
@@ -591,7 +613,7 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
                       onChange(customerId);
                     }}
                     onBlur={onBlur}
-                    style={styles.picker}
+                    style={[styles.picker, { color: colors.textPrimary }]}
                   >
                     <Picker.Item label="Select customer" value="" />
                     {customerOptions.map((opt) => (
@@ -605,14 +627,19 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
           <FieldError message={formState.errors.customer?.message} />
         </View>
 
-        <View style={styles.card}>
-          <Text style={styles.label}>Issued Date *</Text>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.card }]}>
+          <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>Invoice details</Text>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>Issued Date *</Text>
           <Controller
             control={control}
             name="issued"
             render={({ field: { onChange, onBlur, value } }) => (
               <TextInput
-                style={[FIELD_STYLE, formState.errors.issued && styles.invalid]}
+                style={[FIELD_STYLE, {
+                  borderColor: formState.errors.issued ? colors.error : colors.inputBorder,
+                  backgroundColor: colors.inputBackground,
+                  color: colors.textPrimary,
+                }]}
                 value={String(value ?? '')}
                 onChangeText={onChange}
                 onBlur={onBlur}
@@ -623,14 +650,18 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
           <FieldError message={formState.errors.issued?.message} />
         </View>
 
-        <View style={styles.card}>
-          <Text style={styles.label}>Due Date *</Text>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.card }]}>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>Due Date *</Text>
           <Controller
             control={control}
             name="due"
             render={({ field: { onChange, onBlur, value } }) => (
               <TextInput
-                style={[FIELD_STYLE, formState.errors.due && styles.invalid]}
+                style={[FIELD_STYLE, {
+                  borderColor: formState.errors.due ? colors.error : colors.inputBorder,
+                  backgroundColor: colors.inputBackground,
+                  color: colors.textPrimary,
+                }]}
                 value={String(value ?? '')}
                 onChangeText={onChange}
                 onBlur={onBlur}
@@ -641,10 +672,14 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
           <FieldError message={formState.errors.due?.message} />
         </View>
 
-        <Text style={styles.sectionLabel}>Items</Text>
+        <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>Invoice items</Text>
         <FieldError message={(formState.errors.items as any)?.message ?? (formState.errors.items as any)?.root?.message} />
         {fields.map((f, i) => (
-          <View key={f.id} style={styles.itemRowWrap}>
+          <View key={f.id} style={[styles.itemRowWrap, {
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+            borderRadius: radius.card,
+          }]}>
             <InvoiceItemRow
               control={control}
               index={i}
@@ -679,14 +714,19 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
           <TText>+ Add Item</TText>
         </Button>
 
-        <View style={styles.card}>
-          <Text style={styles.label}>Invoice discount</Text>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.card }]}>
+          <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>Discount</Text>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>Invoice discount</Text>
           <Controller
             control={control}
             name="discount"
             render={({ field: { onChange, onBlur, value } }) => (
               <TextInput
-                style={FIELD_STYLE}
+                style={[FIELD_STYLE, {
+                  borderColor: colors.inputBorder,
+                  backgroundColor: colors.inputBackground,
+                  color: colors.textPrimary,
+                }]}
                 value={value == null ? '0' : String(value)}
                 onChangeText={(text) => onChange(text === '' ? 0 : text)}
                 onBlur={onBlur}
@@ -700,15 +740,21 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
           <FieldError message={formState.errors.discount?.message} />
         </View>
 
-        <View style={styles.totals}>
-          <Text style={styles.previewNotice}>Preview only. Saved lines retain their prices and tax rates; new items use current catalogue values.</Text>
+        <View style={[styles.totals, {
+          backgroundColor: colors.surfaceSecondary,
+          borderColor: colors.border,
+          borderWidth: 1,
+          borderRadius: radius.card,
+        }]}>
+          <Text style={[styles.previewNotice, { color: colors.textSecondary }]}>Preview only. Saved lines retain their prices and tax rates; new items use current catalogue values.</Text>
           {displayedTotals.isValid ? (
             <>
-              <Text style={styles.totalLine}>Subtotal: {formatMoney(displayedTotals.subtotal)}</Text>
-              <Text style={styles.totalLine}>Discount: {formatMoney(displayedTotals.discount)}</Text>
-              <Text style={styles.totalLine}>Taxable subtotal: {formatMoney(displayedTotals.taxableSubtotal)}</Text>
-              <Text style={styles.totalLine}>Tax: {formatMoney(displayedTotals.tax)}</Text>
-              <Text style={[styles.totalLine, { fontWeight: '700', fontSize: 16 }]}>Total: {formatMoney(displayedTotals.total)}</Text>
+              <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>Invoice summary</Text>
+              <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Subtotal: {formatMoney(displayedTotals.subtotal)}</Text>
+              <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Discount: {formatMoney(displayedTotals.discount)}</Text>
+              <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Taxable subtotal: {formatMoney(displayedTotals.taxableSubtotal)}</Text>
+              <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Tax: {formatMoney(displayedTotals.tax)}</Text>
+              <Text style={[styles.totalLine, { color: colors.textPrimary, fontWeight: '700', fontSize: 16 }]}>Total: {formatMoney(displayedTotals.total)}</Text>
             </>
           ) : null}
         </View>
@@ -730,12 +776,13 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
       <BottomActionBar>
         {isEditable && displayedTotals.isValid ? (
           <View style={styles.stickyTotalRow}>
-            <Text style={styles.stickyTotalLabel}>Total</Text>
-            <Text style={styles.stickyTotalValue}>{formatMoney(displayedTotals.total)}</Text>
+            <Text style={[styles.stickyTotalLabel, { color: colors.textSecondary }]}>Total</Text>
+            <Text style={[styles.stickyTotalValue, { color: colors.textPrimary }]}>{formatMoney(displayedTotals.total)}</Text>
           </View>
         ) : null}
-        <Button
-          onPress={() => { void handleSubmit(onSubmit)(); }}
+        <AppButton
+          title={isEditable ? 'Save Invoice' : 'Issued invoices cannot be edited'}
+          loading={isLoading || isSaving}
           disabled={
             isLoading ||
             isSaving ||
@@ -744,10 +791,8 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
             readyDraftKey !== draftKey ||
             !isEditable
           }
-          style={styles.saveButton}
-        >
-          <TText style={styles.saveButtonText}>{isEditable ? 'Save Invoice' : 'Issued invoices cannot be edited'}</TText>
-        </Button>
+          onPress={() => { void handleSubmit(onSubmit)(); }}
+        />
       </BottomActionBar>
     </View>
   );
@@ -757,45 +802,46 @@ const IssuedInvoice: React.FC<{ invoice: InvoiceDetail }> = ({ invoice }) => {
   const data = issuedInvoiceValues(invoice);
   const { print, downloadPdf } = useInvoiceExport();
   const insets = useSafeAreaInsets();
+  const { colors } = useAppTheme();
   const money = (value: number | string | undefined) => value == null || !data.currency
     ? 'Unavailable'
     : formatCurrencyAmount(value, data.currency, data.precision);
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       <InnerPageHeader title="Invoice" />
       <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: 24 + insets.bottom }]}>
         <View style={styles.detailHeaderRow}>
-          <Text style={styles.sectionLabel}>{data.number}</Text>
+          <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>{data.number}</Text>
           <StatusBadge status={invoice.status ?? 'issued'} />
         </View>
-        <Text style={styles.totalLine}>Customer: {data.customer}</Text>
-        <Text style={styles.totalLine}>Issued: {String(invoice.issued ?? '').split('T')[0]}</Text>
-        <Text style={styles.totalLine}>Due: {String(invoice.due ?? '').split('T')[0]}</Text>
-        <Text style={styles.totalLine}>Currency: {data.currency ?? 'Unavailable'}</Text>
+        <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Customer: {data.customer}</Text>
+        <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Issued: {String(invoice.issued ?? '').split('T')[0]}</Text>
+        <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Due: {String(invoice.due ?? '').split('T')[0]}</Text>
+        <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Currency: {data.currency ?? 'Unavailable'}</Text>
         {data.lines.map((line, index) => (
-          <View key={index} style={styles.itemRowWrap}>
-            <Text style={styles.sectionLabel}>{line.name ?? 'Item details unavailable'}</Text>
-            {line.description ? <Text style={styles.totalLine}>{line.description}</Text> : null}
-            <Text style={styles.totalLine}>Quantity: {line.quantity}</Text>
-            <Text style={styles.totalLine}>Unit price: {money(line.price)}</Text>
-            <Text style={styles.totalLine}>Subtotal: {money(line.subtotal)}</Text>
-            <Text style={styles.totalLine}>Discount: {money(line.discount)}</Text>
-            <Text style={styles.totalLine}>Tax ({line.taxRateBps === undefined ? 'rate unavailable' : `${line.taxRateBps / 100}%`}): {money(line.taxAmount)}</Text>
-            <Text style={styles.totalLine}>Line total: {money(line.total)}</Text>
+          <View key={index} style={[styles.itemRowWrap, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.card }]}>
+            <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>{line.name ?? 'Item details unavailable'}</Text>
+            {line.description ? <Text style={[styles.totalLine, { color: colors.textSecondary }]}>{line.description}</Text> : null}
+            <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Quantity: {line.quantity}</Text>
+            <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Unit price: {money(line.price)}</Text>
+            <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Subtotal: {money(line.subtotal)}</Text>
+            <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Discount: {money(line.discount)}</Text>
+            <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Tax ({line.taxRateBps === undefined ? 'rate unavailable' : `${line.taxRateBps / 100}%`}): {money(line.taxAmount)}</Text>
+            <Text style={[styles.totalLine, { color: colors.textPrimary }]}>Line total: {money(line.total)}</Text>
           </View>
         ))}
-        <View style={styles.totals}>
-          <Text style={styles.totalLine}>Subtotal: {money(data.subtotal)}</Text>
-          <Text style={styles.totalLine}>Discount: {money(data.discount)}</Text>
-          <Text style={styles.totalLine}>Taxable subtotal: {money(data.taxableSubtotal)}</Text>
-          <Text style={styles.totalLine}>Tax: {money(data.tax)}</Text>
-          <Text style={styles.totalLine}>Total: {money(data.total)}</Text>
+        <View style={[styles.totals, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border, borderWidth: 1, borderRadius: radius.card }]}>
+          <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Subtotal: {money(data.subtotal)}</Text>
+          <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Discount: {money(data.discount)}</Text>
+          <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Taxable subtotal: {money(data.taxableSubtotal)}</Text>
+          <Text style={[styles.totalLine, { color: colors.textSecondary }]}>Tax: {money(data.tax)}</Text>
+          <Text style={[styles.totalLine, { color: colors.textPrimary, fontWeight: '700' }]}>Total: {money(data.total)}</Text>
         </View>
         <View style={styles.exportRow}>
           <Button style={styles.exportButton} onPress={() => print(invoice)}><TText>Print</TText></Button>
           <Button style={styles.exportButton} onPress={() => downloadPdf(invoice)}><TText>Download PDF</TText></Button>
         </View>
-        <Text style={styles.previewNotice}>Issued invoices cannot be edited.</Text>
+        <Text style={[styles.previewNotice, { color: colors.textSecondary }]}>Issued invoices cannot be edited.</Text>
       </ScrollView>
     </View>
   );
@@ -803,6 +849,7 @@ const IssuedInvoice: React.FC<{ invoice: InvoiceDetail }> = ({ invoice }) => {
 
 const InvoiceForm: React.FC = () => {
   const route = useRoute();
+  const { colors } = useAppTheme();
   const params = route.params as { invoice?: { _id?: string; id?: string } | null } | undefined;
   const reference = params?.invoice;
   const id = reference?._id ?? reference?.id;
@@ -831,12 +878,12 @@ const InvoiceForm: React.FC = () => {
 
   if (!reference) return <InvoiceFormContent />;
   if (failed) return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       <InnerPageHeader title="Invoice" />
       <RequestErrorState message="Could not load complete invoice details." onRetry={() => setAttempt((value) => value + 1)} />
     </View>
   );
-  if (!loaded || loaded.id !== id) return <View style={styles.container}><InnerPageHeader title="Invoice" /><Loader /></View>;
+  if (!loaded || loaded.id !== id) return <View style={[styles.container, { backgroundColor: colors.background }]}><InnerPageHeader title="Invoice" /><Loader /></View>;
   if (loaded.invoice.issuedSnapshot || (loaded.invoice.status && loaded.invoice.status !== 'draft')) return <IssuedInvoice invoice={loaded.invoice} />;
   return <InvoiceFormContent key={id} invoice={loaded.invoice} />;
 };
@@ -844,12 +891,11 @@ const InvoiceForm: React.FC = () => {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollContent: { paddingHorizontal: 10, paddingTop: 10 },
-  card: { backgroundColor: '#fff', padding: 10, marginBottom: 10, borderRadius: 6, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },
-  label: { fontSize: 13, color: '#475569', marginBottom: 6 },
+  card: { padding: 10, marginBottom: 10, borderWidth: 1 },
+  label: { fontSize: 13, marginBottom: 6 },
   selectionSearch: {
     minHeight: 36,
     borderWidth: 1,
-    borderColor: 'rgba(15,23,42,0.12)',
     borderRadius: 6,
     paddingHorizontal: 8,
     marginBottom: 4,
@@ -857,9 +903,7 @@ const styles = StyleSheet.create({
   pickerWrap: {
     minHeight: 40,
     borderWidth: 1,
-    borderColor: 'rgba(15,23,42,0.12)',
     borderRadius: 6,
-    backgroundColor: '#fff',
     justifyContent: 'center',
   },
   picker: {
@@ -868,22 +912,20 @@ const styles = StyleSheet.create({
   },
   exportRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
   exportButton: { flex: 1 },
-  readOnly: { backgroundColor: '#f1f5f9', color: '#64748b' },
-  readOnlyNumber: { ...FIELD_STYLE, color: '#64748b', textAlignVertical: 'center' },
-  invalid: { borderColor: '#f32013' },
-  fieldError: { color: '#f32013', fontSize: 12, marginTop: 4 },
-  sectionLabel: { fontSize: 14, fontWeight: '600', marginVertical: 10, color: '#1e293b' },
-  itemRowWrap: { marginBottom: 12, backgroundColor: '#fff', padding: 8, borderRadius: 6, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },
+  readOnly: {},
+  readOnlyNumber: { ...FIELD_STYLE, textAlignVertical: 'center' },
+  invalid: {},
+  fieldError: { fontSize: 12, marginTop: 4 },
+  sectionLabel: { fontSize: 14, fontWeight: '600', marginVertical: 10 },
+  itemRowWrap: { marginBottom: 12, padding: 8, borderWidth: 1 },
   rowActions: { marginTop: 8, alignItems: 'flex-end' },
-  totals: { marginTop: 16, padding: 12, backgroundColor: '#f1f5f9', borderRadius: 6 },
-  totalLine: { fontSize: 13, marginBottom: 4, color: '#475569' },
-  previewNotice: { fontSize: 12, marginBottom: 6, color: '#64748b' },
+  totals: { marginTop: 16, padding: 12 },
+  totalLine: { fontSize: 13, marginBottom: 4 },
+  previewNotice: { fontSize: 12, marginBottom: 6 },
   stickyTotalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  stickyTotalLabel: { fontSize: 14, color: '#475569', fontWeight: '600' },
-  stickyTotalValue: { fontSize: 16, color: '#0f172a', fontWeight: '700' },
+  stickyTotalLabel: { fontSize: 14, fontWeight: '600' },
+  stickyTotalValue: { fontSize: 16, fontWeight: '700' },
   detailHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  saveButton: { width: '100%', backgroundColor: '#2563eb', alignItems: 'center', justifyContent: 'center' },
-  saveButtonText: { color: '#fff', fontWeight: '700' },
 });
 
 export default InvoiceForm;
