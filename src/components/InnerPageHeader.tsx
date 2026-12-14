@@ -1,18 +1,18 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Text, XStack } from 'tamagui';
 import { navigationRef, Actions } from '../utils/NavigationService';
+import { useAppTheme } from '../theme/ThemeProvider';
+import { spacing } from '../theme/tokens';
 
 interface InnerPageHeaderProps {
   title: string;
 }
 
 const InnerPageHeader: React.FC<InnerPageHeaderProps> = ({ title }) => {
-  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const { colors } = useAppTheme();
 
   const goBack = (): void => {
     if (navigationRef.isReady() && navigationRef.canGoBack()) {
@@ -23,33 +23,31 @@ const InnerPageHeader: React.FC<InnerPageHeaderProps> = ({ title }) => {
   };
 
   return (
-    <XStack style={[styles.header, { paddingTop: insets.top, height: 56 + insets.top }]}>
-      <Button chromeless onPress={goBack} accessibilityLabel="Go back">
-        <Ionicons name="arrow-back" size={22} color="#0f172a" />
-      </Button>
-      <Text style={styles.title}>{title}</Text>
-      <Button chromeless disabled opacity={0}>
-        <Ionicons name="arrow-back" size={22} color="transparent" />
-      </Button>
-    </XStack>
+    <View style={{
+      minHeight: 56 + insets.top,
+      paddingTop: insets.top,
+      paddingHorizontal: spacing.xs,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      backgroundColor: colors.surface,
+    }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Go back"
+        onPress={goBack}
+        style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
+      </Pressable>
+      <Text numberOfLines={1} style={{ flex: 1, color: colors.textPrimary, fontSize: 18, fontWeight: '700', textAlign: 'center', paddingHorizontal: spacing.sm }}>
+        {title}
+      </Text>
+      <View style={{ width: 48, height: 48 }} />
+    </View>
   );
 };
-
-const styles = StyleSheet.create({
-  header: {
-    height: 56,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(0,0,0,0.08)',
-    backgroundColor: '#ffffff',
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-});
 
 export default InnerPageHeader;
