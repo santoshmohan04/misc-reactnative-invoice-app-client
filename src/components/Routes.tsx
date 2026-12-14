@@ -23,6 +23,7 @@ import {
   Profile,
   SignUp,
   Splash,
+  Dashboard,
 } from '../pages/index';
 import type { BottomTabParamList, RootStackParamList } from '../types';
 import { ChangePassword, ForgotPassword, ResetPassword, ResetTokenContext } from '../pages/authentication/RecoveryScreens';
@@ -37,9 +38,11 @@ const Tab = createBottomTabNavigator<BottomTabParamList>();
 const HomeTabs: React.FC = () => {
   return (
     <Tab.Navigator
+      initialRouteName="dashboard"
       tabBar={(props) => <NavBar {...props} />}
       screenOptions={{ headerShown: false }}
     >
+      <Tab.Screen name="dashboard" component={Dashboard} />
       <Tab.Screen name="invoices" component={Invoices} />
       <Tab.Screen name="customers" component={Customers} />
       <Tab.Screen name="items" component={Items} />

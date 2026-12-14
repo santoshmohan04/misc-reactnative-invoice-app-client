@@ -8,6 +8,7 @@ import CustomerForm from './form-pages/CustomerForm';
 import InvoiceForm from './form-pages/InvoiceForm';
 import Splash from './Splash';
 import Profile from './Profile';
+import Dashboard from './main/Dashboard';
 
 export {
   Login,
@@ -20,4 +21,5 @@ export {
   InvoiceForm,
   Splash,
   Profile,
+  Dashboard,
 };

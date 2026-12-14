@@ -32,6 +32,7 @@ export type AppStackParamList = {
  * Bottom Tab Routes
  */
 export type BottomTabParamList = {
+  dashboard: undefined;
   invoices: undefined;
   customers: undefined;
   items: undefined;

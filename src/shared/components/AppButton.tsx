@@ -38,7 +38,7 @@ export const AppButton: React.FC<AppButtonProps> = ({
     width: fullWidth ? '100%' : undefined,
   };
   let style: ViewStyle = { ...base, backgroundColor: colors.primary, borderColor: colors.primary };
-  let textStyle: TextStyle = { color: '#FFFFFF' };
+  let textStyle: TextStyle = { color: colors.buttonText };
 
   if (variant === 'secondary') {
     style = { ...base, backgroundColor: colors.surfaceSecondary, borderColor: colors.border };
@@ -65,7 +65,7 @@ export const AppButton: React.FC<AppButtonProps> = ({
       {loading ? (
         <ActivityIndicator
           accessibilityLabel="Loading"
-          color={variant === 'outline' || variant === 'ghost' || variant === 'secondary' ? colors.primary : '#FFFFFF'}
+          color={variant === 'outline' || variant === 'ghost' || variant === 'secondary' ? colors.primary : colors.buttonText}
         />
       ) : (
         <Text style={[{ fontSize: 16, fontWeight: '600' }, textStyle]}>{title}</Text>

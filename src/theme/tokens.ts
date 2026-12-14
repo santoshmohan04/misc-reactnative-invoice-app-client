@@ -18,6 +18,7 @@ export const colors = {
     success: '#15803D',
     error: '#DC2626',
     warning: '#D97706',
+    buttonText: '#FFFFFF',
   },
   dark: {
     background: '#111827',
@@ -35,6 +36,7 @@ export const colors = {
     success: '#4ADE80',
     error: '#F87171',
     warning: '#FBBF24',
+    buttonText: '#111827',
   },
 } as const;
 

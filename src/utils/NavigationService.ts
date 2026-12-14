@@ -60,6 +60,7 @@ export const Actions = {
   signup: (params?: RootStackParamList['signup']): void => navigate('signup', params),
   // Main routes
   home: (params?: RootStackParamList['home']): void => navigate('home', params),
+  dashboard: (): void => navigate('home', { screen: 'dashboard' }),
   invoices: (): void => navigate('home', { screen: 'invoices' }),
   customers: (): void => navigate('home', { screen: 'customers' }),
   items: (): void => navigate('home', { screen: 'items' }),

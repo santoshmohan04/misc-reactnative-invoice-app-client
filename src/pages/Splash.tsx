@@ -14,6 +14,7 @@ import { useGetInvoicesQuery } from '../store/apis/dataApi';
 import { useGetCustomersQuery } from '../store/apis/dataApi';
 import { useGetItemsQuery } from '../store/apis/dataApi';
 import type { RootStackParamList } from '../types';
+import { useAppTheme } from '../theme/ThemeProvider';
 
 // Retry configuration
 const RETRY_CONFIG = {
@@ -30,6 +31,7 @@ const RETRY_CONFIG = {
 const Splash = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useSafeAreaInsets();
+  const { colors } = useAppTheme();
   
   // RTK Query hooks - automatically manage loading/error states
   const invoicesQuery = useGetInvoicesQuery({ page: 1, limit: 25, sortBy: 'createdAt', sortOrder: 'desc' });
@@ -62,7 +64,7 @@ const Splash = () => {
       }
 
       // Determine if we have minimum viable load (at least invoices + customers)
-      const hasMinimalLoad = loadedAssets.invoices && loadedAssets.customers;
+      const hasMinimalLoad = loadedAssets.invoices;
 
       if (!hasMinimalLoad) {
         // Some data failed to load

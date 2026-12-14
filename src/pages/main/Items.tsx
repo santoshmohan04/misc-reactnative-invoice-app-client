@@ -70,7 +70,7 @@ const Items: React.FC = () => {
   return (
     <View style={styles.container}>
       {isLoading && <Loader />}
-      <PageHeader title="Items" />
+      <PageHeader title="Items" onRefresh={() => { void refetch(); }} isRefreshing={isFetching} />
       <View style={styles.content}>
         <View style={styles.filters}>
           <View style={styles.searchWrap}>

@@ -5,6 +5,8 @@ import StatusBadge from '../../../src/components/StatusBadge';
 import BottomActionBar from '../../../src/components/BottomActionBar';
 import ListView from '../../../src/components/ListView';
 import NavBar from '../../../src/components/NavBar';
+import { DashboardQuickActions } from '../../../src/features/dashboard/DashboardQuickActions';
+import { RecentInvoices } from '../../../src/features/dashboard/RecentInvoices';
 
 describe('shared UI components', () => {
   describe('StatusBadge', () => {
@@ -63,18 +65,20 @@ describe('shared UI components', () => {
   });
 
   describe('NavBar', () => {
-    it('renders all 3 tabs and navigates when pressed', async () => {
+    it('renders all tabs and dispatches tab navigation', async () => {
       const navigate = jest.fn();
+      const emit = jest.fn(() => ({ defaultPrevented: false }));
       const mockProps = {
         state: {
           index: 0,
           routes: [
+            { key: 'dashboard', name: 'dashboard' },
             { key: 'invoices', name: 'invoices' },
             { key: 'customers', name: 'customers' },
             { key: 'items', name: 'items' },
           ],
         },
-        navigation: { navigate },
+        navigation: { navigate, emit },
         descriptors: {},
         insets: { top: 0, right: 0, bottom: 0, left: 0 },
       } as unknown as React.ComponentProps<typeof NavBar>;
@@ -87,8 +91,40 @@ describe('shared UI components', () => {
       await fireEvent.press(getByText('Items'));
       expect(navigate).toHaveBeenCalledWith('items');
 
-      await fireEvent.press(getByText('Invoice'));
+      await fireEvent.press(getByText('Invoices'));
       expect(navigate).toHaveBeenCalledWith('invoices');
+    });
+  });
+
+  describe('dashboard components', () => {
+    it('renders quick actions and calls the selected action', async () => {
+      const createInvoice = jest.fn();
+      const { getByText } = await render(
+        <DashboardQuickActions
+          actions={[{
+            label: 'Create invoice',
+            icon: 'document-text-outline',
+            onPress: createInvoice,
+          }]}
+        />,
+      );
+      await fireEvent.press(getByText('Create invoice'));
+      expect(createInvoice).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders an actionable empty recent-invoices state', async () => {
+      const createInvoice = jest.fn();
+      const { getByText } = await render(
+        <RecentInvoices
+          invoices={[]}
+          currency="USD"
+          onViewAll={jest.fn()}
+          onCreate={createInvoice}
+        />,
+      );
+      expect(getByText('No invoices yet')).toBeTruthy();
+      await fireEvent.press(getByText('Create invoice'));
+      expect(createInvoice).toHaveBeenCalledTimes(1);
     });
   });
 });
