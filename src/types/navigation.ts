@@ -24,6 +24,8 @@ export type AppStackParamList = {
   profile: undefined;
   'change-password': undefined;
   invoiceForm: { invoice?: Invoice | null; newNumber?: string } | undefined;
+  invoiceDetails: { invoiceId: string };
+  invoicePdfPreview: { invoiceId: string };
   customerForm: { customer?: Customer | null } | undefined;
   itemForm: { item?: Item | null } | undefined;
 };

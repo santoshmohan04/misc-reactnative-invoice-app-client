@@ -277,7 +277,10 @@ const Invoices: React.FC = () => {
               invoice={item}
               customers={customers}
               currency={currency}
-              onOpen={() => Actions.invoiceForm({ invoice: item })}
+              onOpen={() => {
+                const invoiceId = item._id || item.id;
+                if (invoiceId) Actions.invoiceDetails({ invoiceId });
+              }}
               onPrint={() => print(item)}
               onDownload={() => downloadPdf(item)}
             />

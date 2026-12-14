@@ -66,15 +66,19 @@ export const buildInvoiceHtml = (d: InvoiceDocumentData): string => `<!DOCTYPE h
 <head>
 <meta charset="utf-8" />
 <style>
-  body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; font-size: 13px; padding: 24px; }
+  @page { size: A4; margin: 18mm 14mm 16mm; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; font-size: 13px; margin: 0; }
   h1 { margin: 0; font-size: 26px; }
   .muted { color: #64748b; font-size: 12px; margin-bottom: 2px; }
   .strong { font-weight: 700; }
   .header, .parties { display: flex; justify-content: space-between; margin-bottom: 24px; }
   .party { max-width: 48%; line-height: 1.5; }
-  table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 16px; table-layout: fixed; }
   th { text-align: left; background: #f1f5f9; padding: 8px; border-bottom: 1px solid #cbd5e1; }
-  td { padding: 6px 4px; border-bottom: 1px solid #e2e8f0; }
+  td { padding: 6px 4px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+  th, td { overflow-wrap: anywhere; }
+  thead { display: table-header-group; }
+  tr { page-break-inside: avoid; break-inside: avoid; }
   table { font-size: 10px; }
   .num { text-align: right; }
   .num { white-space: nowrap; }
@@ -122,6 +126,35 @@ export const buildInvoiceHtml = (d: InvoiceDocumentData): string => `<!DOCTYPE h
 
 const fileName = (number: string): string => `invoice-${number.replace(/[^\w-]+/g, '_')}.pdf`;
 
+export const generateInvoicePdfFile = async (data: InvoiceDocumentData): Promise<{ uri: string; name: string }> => {
+  const html = buildInvoiceHtml(data);
+  const name = fileName(data.number);
+  const { uri, base64 } = await Print.printToFileAsync({ html, base64: true });
+  if (!base64) return { uri, name };
+
+  const target = new File(Paths.cache, name);
+  target.write(base64, { encoding: 'base64' });
+  return { uri: target.uri, name };
+};
+
+export const openInvoicePdf = async (uri: string): Promise<boolean> => {
+  if (!(await Sharing.isAvailableAsync())) return false;
+  await Sharing.shareAsync(uri, {
+    mimeType: 'application/pdf',
+    UTI: 'com.adobe.pdf',
+  });
+  return true;
+};
+
+export const deleteInvoicePdf = (uri: string): void => {
+  try {
+    const file = new File(uri);
+    if (typeof file.delete === 'function') file.delete();
+  } catch {
+    // Cache cleanup is best-effort and must not affect document sharing.
+  }
+};
+
 export const printInvoice = async (data: InvoiceDocumentData): Promise<void> => {
   const html = buildInvoiceHtml(data);
 
@@ -129,23 +162,12 @@ export const printInvoice = async (data: InvoiceDocumentData): Promise<void> => 
 };
 
 export const downloadInvoicePdf = async (data: InvoiceDocumentData): Promise<void> => {
-  const html = buildInvoiceHtml(data);
-  const name = fileName(data.number);
-
-  const { uri, base64 } = await Print.printToFileAsync({ html, base64: true });
-  let shareUri = uri;
-
-  if (base64) {
-    const target = new File(Paths.cache, name);
-    target.write(base64, { encoding: 'base64' });
-    shareUri = target.uri;
-  }
-
+  const file = await generateInvoicePdfFile(data);
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(shareUri, {
+    await Sharing.shareAsync(file.uri, {
       mimeType: 'application/pdf',
       UTI: 'com.adobe.pdf',
-      dialogTitle: name,
+      dialogTitle: file.name,
     });
   }
 };

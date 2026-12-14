@@ -9,6 +9,8 @@ import InvoiceForm from './form-pages/InvoiceForm';
 import Splash from './Splash';
 import Profile from './Profile';
 import Dashboard from './main/Dashboard';
+import InvoiceDetails from './invoices/InvoiceDetails';
+import InvoicePdfPreview from './invoices/InvoicePdfPreview';
 
 export {
   Login,
@@ -22,4 +24,6 @@ export {
   Splash,
   Profile,
   Dashboard,
+  InvoiceDetails,
+  InvoicePdfPreview,
 };

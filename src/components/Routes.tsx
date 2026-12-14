@@ -24,6 +24,8 @@ import {
   SignUp,
   Splash,
   Dashboard,
+  InvoiceDetails,
+  InvoicePdfPreview,
 } from '../pages/index';
 import type { BottomTabParamList, RootStackParamList } from '../types';
 import { ChangePassword, ForgotPassword, ResetPassword, ResetTokenContext } from '../pages/authentication/RecoveryScreens';
@@ -61,6 +63,8 @@ const AppStack: React.FC = () => {
       <Stack.Screen name="customerForm" component={CustomerForm} />
       <Stack.Screen name="itemForm" component={ItemForm} />
       <Stack.Screen name="invoiceForm" component={InvoiceForm} />
+      <Stack.Screen name="invoiceDetails" component={InvoiceDetails} />
+      <Stack.Screen name="invoicePdfPreview" component={InvoicePdfPreview} />
       <Stack.Screen name="profile" component={Profile} />
       <Stack.Screen name="change-password" component={ChangePassword} />
       <Stack.Screen name="reset-password" component={ResetPassword} />

@@ -4,6 +4,8 @@ import { File } from 'expo-file-system';
 import {
   buildInvoiceHtml,
   downloadInvoicePdf,
+  generateInvoicePdfFile,
+  openInvoicePdf,
   printInvoice,
   type InvoiceDocumentData,
 } from '../../../src/utils/invoicePdf';
@@ -84,5 +86,21 @@ describe('invoicePdf', () => {
     (Sharing.isAvailableAsync as jest.Mock).mockResolvedValueOnce(false);
     await downloadInvoicePdf(sampleDoc);
     expect(Sharing.shareAsync).not.toHaveBeenCalled();
+  });
+
+  it('generates a named cached PDF and opens it through the native share/preview flow', async () => {
+    const file = await generateInvoicePdfFile(sampleDoc);
+    expect(file).toEqual({
+      uri: 'file:///cache/invoice-INV-000101.pdf',
+      name: 'invoice-INV-000101.pdf',
+    });
+    expect(await openInvoicePdf(file.uri)).toBe(true);
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(
+      'file:///cache/invoice-INV-000101.pdf',
+      {
+        mimeType: 'application/pdf',
+        UTI: 'com.adobe.pdf',
+      },
+    );
   });
 });
