@@ -5,12 +5,14 @@
 
 import React from 'react';
 import { ActivityIndicator, StyleSheet, View, ViewStyle } from 'react-native';
+import { useAppTheme } from '../theme/ThemeProvider';
 
 interface LoaderProps {
   visible?: boolean;
   color?: string;
   size?: 'small' | 'large';
   opacity?: number;
+  message?: string;
 }
 
 /**
@@ -19,17 +21,25 @@ interface LoaderProps {
  */
 const Loader: React.FC<LoaderProps> = ({
   visible = true,
-  color = 'blue',
+  color,
   size = 'large',
   opacity = 0.4,
+  message = 'Loading',
 }) => {
+  const { colors } = useAppTheme();
   if (!visible) {
     return null;
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: `rgba(0,0,0,${opacity})` }]}>
-      <ActivityIndicator color={color} size={size} testID="loader-indicator" />
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={message}
+      accessibilityState={{ busy: true }}
+      style={[styles.container, { backgroundColor: `rgba(0,0,0,${opacity})` }]}
+    >
+      <ActivityIndicator accessible={false} color={color ?? colors.primary} size={size} testID="loader-indicator" />
     </View>
   );
 };

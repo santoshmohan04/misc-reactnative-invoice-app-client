@@ -49,5 +49,8 @@ describe('InvoiceItemRow', () => {
     expect(view.getByText('Unit price: $125.50')).toBeTruthy();
     expect(view.getByText('$251.00')).toBeTruthy();
     expect(view.getByText('Tax (7.25%): $18.20')).toBeTruthy();
+    expect(view.getByLabelText('Search catalogue items')).toBeTruthy();
+    expect(view.getByLabelText('Item 1, required')).toBeTruthy();
+    expect(view.getByLabelText('Quantity for item 1, required')).toBeTruthy();
   });
 });

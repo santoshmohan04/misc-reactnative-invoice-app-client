@@ -5,6 +5,10 @@ import { Ionicons } from '@expo/vector-icons';
 import MainPageHeader from '../../components/MainPageHeader';
 import StatusBadge from '../../components/StatusBadge';
 import { AppButton } from '../../shared/components/AppButton';
+import { AppEmptyState } from '../../shared/components/AppEmptyState';
+import { AppErrorMessage } from '../../shared/components/AppErrorMessage';
+import { AppErrorState } from '../../shared/components/AppErrorState';
+import { AppLoadingState } from '../../shared/components/AppLoadingState';
 import { useGetPaymentsQuery, useGetPaymentsByStatusQuery, useGetPaymentStatisticsQuery } from '../../store/apis/dataApi';
 import type { Payment } from '../../types/domain';
 import { useAppTheme } from '../../theme/ThemeProvider';
@@ -173,23 +177,57 @@ const Payments: React.FC = () => {
                 <Ionicons name={sortOrder === 'desc' ? 'arrow-down-outline' : 'arrow-up-outline'} size={20} color={colors.primary} />
               </Pressable>
             </View>
-            {activeQuery.isError ? (
-              <View style={{ marginHorizontal: spacing.lg, marginBottom: spacing.md, alignItems: 'center' }}>
-                <Text accessibilityRole="alert" style={{ color: colors.error, fontWeight: '700' }}>Payments could not be loaded</Text>
-                <AppButton title="Retry" variant="outline" onPress={() => { void activeQuery.refetch(); }} fullWidth={false} />
+            {(statisticsQuery.isError || pendingQuery.isError) ? (
+              <View style={{ marginHorizontal: spacing.lg, marginBottom: spacing.md }}>
+                {statisticsQuery.isError ? (
+                  <View style={{ marginBottom: spacing.sm }}>
+                    <Text accessibilityRole="alert" style={{ color: colors.error, fontWeight: '700' }}>Payment statistics are unavailable.</Text>
+                    <AppButton title="Retry statistics" variant="outline" onPress={() => { void statisticsQuery.refetch(); }} />
+                  </View>
+                ) : null}
+                {activeQuery.isError && payments.length > 0 ? (
+                  <View style={{ marginHorizontal: spacing.lg, marginBottom: spacing.md }}>
+                    <AppErrorMessage message="Payments could not be loaded. Existing results may be out of date." />
+                    <AppButton title="Retry" variant="outline" onPress={() => { void activeQuery.refetch(); }} />
+                  </View>
+                ) : null}
+                {pendingQuery.isError ? (
+                  <View>
+                    <Text accessibilityRole="alert" style={{ color: colors.error, fontWeight: '700' }}>Pending payment count is unavailable.</Text>
+                    <AppButton title="Retry pending count" variant="outline" onPress={() => { void pendingQuery.refetch(); }} />
+                  </View>
+                ) : null}
               </View>
             ) : null}
           </View>
         }
         ListEmptyComponent={activeQuery.isLoading ? (
-          <View accessibilityLabel="Loading payments" style={{ minHeight: 180, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator size="large" color={colors.primary} /></View>
+          <AppLoadingState message="Loading payments..." style={{ minHeight: 180 }} />
+        ) : activeQuery.isError ? (
+          <AppErrorState
+            title="Payments could not be loaded"
+            message="Check your connection and try again."
+            onRetry={() => { void activeQuery.refetch(); }}
+            style={{ minHeight: 180 }}
+          />
+        ) : status ? (
+          <AppEmptyState
+            title={`No ${status} payments`}
+            message="Try another status filter to see more payments."
+            icon="wallet-outline"
+            actionLabel="Show all payments"
+            onAction={() => setStatus('')}
+            style={{ marginHorizontal: spacing.lg }}
+          />
         ) : (
-          <View style={{ marginHorizontal: spacing.lg, alignItems: 'center', padding: spacing.xl, borderWidth: 1, borderColor: colors.border, borderRadius: radius.card, backgroundColor: colors.surface }}>
-            <Ionicons name="wallet-outline" size={28} color={colors.primary} />
-            <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700', marginTop: spacing.sm }}>No payments</Text>
-            <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 6 }}>Record a manual payment for an issued invoice.</Text>
-            <View style={{ marginTop: spacing.md, width: 180 }}><AppButton title="Record payment" onPress={() => Actions.manualPayment()} /></View>
-          </View>
+          <AppEmptyState
+            title="No payments"
+            message="Record a manual payment for an issued invoice."
+            icon="wallet-outline"
+            actionLabel="Record payment"
+            onAction={() => Actions.manualPayment()}
+            style={{ marginHorizontal: spacing.lg }}
+          />
         )}
         ListFooterComponent={
           activeQuery.isFetching && page > 1 ? (

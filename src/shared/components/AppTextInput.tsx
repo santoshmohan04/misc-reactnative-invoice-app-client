@@ -25,12 +25,14 @@ export const AppTextInput = React.forwardRef<React.ComponentRef<typeof TextInput
 }, ref) => {
   const { colors } = useAppTheme();
   const [focused, setFocused] = React.useState(false);
+  const labelId = React.useId();
   const errorId = React.useId();
+  const accessibleLabel = inputProps.accessibilityLabel ?? label;
 
   return (
     <View style={{ marginBottom: spacing.md }}>
-      <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '600', marginBottom: 6 }}>
-        {label}{required ? ' *' : ''}
+      <Text nativeID={labelId} style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '600', marginBottom: 6 }}>
+        {label}{required ? ', required' : ''}
       </Text>
       <View
         style={{
@@ -48,10 +50,12 @@ export const AppTextInput = React.forwardRef<React.ComponentRef<typeof TextInput
           {...inputProps}
           editable={editable}
           multiline={multiline}
+          accessibilityLabel={required ? `${accessibleLabel}, required` : accessibleLabel}
+          accessibilityLabelledBy={labelId}
+          accessibilityHint={[inputProps.accessibilityHint, error ? `Error: ${error}` : undefined].filter(Boolean).join('. ') || undefined}
+          accessibilityState={{ disabled: !editable }}
           onFocus={(event) => { setFocused(true); inputProps.onFocus?.(event); }}
           onBlur={(event) => { setFocused(false); inputProps.onBlur?.(event); }}
-          accessibilityLabel={inputProps.accessibilityLabel ?? label}
-          accessibilityHint={error}
           placeholderTextColor={colors.placeholder}
           style={{
             flex: 1,
@@ -76,7 +80,7 @@ export const AppTextInput = React.forwardRef<React.ComponentRef<typeof TextInput
         ) : null}
       </View>
       {error ? (
-        <Text nativeID={errorId} accessibilityRole="alert" style={{ color: colors.error, fontSize: 12, marginTop: 4 }}>
+        <Text nativeID={errorId} accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: colors.error, fontSize: 12, marginTop: 4 }}>
           {error}
         </Text>
       ) : null}

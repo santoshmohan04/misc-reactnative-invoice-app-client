@@ -34,11 +34,13 @@ const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
     textColor = colors.buttonText;
   } else if (key === 'void' || key === 'cancelled' || key === 'archived') {
     backgroundColor = colors.surfaceSecondary;
-    textColor = colors.textSecondary;
+    textColor = colors.textPrimary;
   }
 
   return (
     <View
+      accessible
+      accessibilityRole="text"
       accessibilityLabel={`Status: ${key}`}
       style={{
         borderRadius: 999,

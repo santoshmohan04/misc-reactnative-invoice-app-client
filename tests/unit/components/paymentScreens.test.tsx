@@ -150,7 +150,7 @@ describe('PaymentManagement runtime behavior', () => {
   test('shows initial loading and avoids inactive all/status queries', async () => {
     mockAllState.isLoading = true;
     const view = await render(<Payments />);
-    expect(view.getByLabelText('Loading payments')).toBeTruthy();
+    expect(view.getByLabelText('Loading payments...')).toBeTruthy();
     expect(useGetPaymentsQuery).toHaveBeenCalledWith(
       expect.objectContaining({ page: 1, limit: 25 }),
       { skip: false },
@@ -182,8 +182,24 @@ describe('PaymentManagement runtime behavior', () => {
     mockAllState.data = undefined;
     const errorView = await render(<Payments />);
     expect(errorView.getByText('Payments could not be loaded')).toBeTruthy();
+    expect(errorView.queryByText('No payments')).toBeNull();
     fireEvent.press(errorView.getByText('Retry'));
     expect(mockAllRefetch).toHaveBeenCalled();
+  });
+
+  test('shows a filter-specific empty state with a clear-filter action', async () => {
+    mockStatusState.currentData = {
+      payments: [],
+      pagination: { page: 1, limit: 25, skip: 0, totalItems: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false },
+    };
+    const view = await render(<Payments />);
+    fireEvent(view.getByLabelText('Payment status'), 'valueChange', 'failed');
+    await waitFor(() => expect(view.getByText('No failed payments')).toBeTruthy());
+    expect(view.queryByText('Record payment')).toBeNull();
+
+    fireEvent.press(view.getByText('Show all payments'));
+    await waitFor(() => expect(view.getByText('No payments')).toBeTruthy());
+    expect(view.getByText('Record payment')).toBeTruthy();
   });
 
   test('uses only active status query and resets filter pagination', async () => {
@@ -211,6 +227,8 @@ describe('PaymentManagement runtime behavior', () => {
     mockStatsState.data = undefined;
     const errorView = await render(<Payments />);
     expect(errorView.getAllByText('Unavailable').length).toBeGreaterThan(0);
+    fireEvent.press(errorView.getByText('Retry statistics'));
+    expect(mockStatsRefetch).toHaveBeenCalled();
   });
 });
 
@@ -249,9 +267,9 @@ describe('PaymentDetails runtime behavior', () => {
 describe('Manual payment runtime behavior', () => {
   test('shows precision validation, outstanding warning and supported method selectors', async () => {
     const view = await render(<ManualPayment />);
-    fireEvent.changeText(view.getByLabelText('Amount'), '10.123');
+    fireEvent.changeText(view.getByLabelText('Amount, required'), '10.123');
     await waitFor(() => expect(view.getByText(/2 decimal places/)).toBeTruthy());
-    fireEvent.changeText(view.getByLabelText('Amount'), '76.00');
+    fireEvent.changeText(view.getByLabelText('Amount, required'), '76.00');
     await waitFor(() => expect(view.getByText(/greater than the displayed outstanding balance/)).toBeTruthy());
     expect(view.getByLabelText('Payment method')).toBeTruthy();
   });

@@ -9,6 +9,7 @@ export const AppErrorMessage: React.FC<{ message?: string | null }> = ({ message
   return (
     <View
       accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
       style={{
         borderLeftWidth: 4,
         borderLeftColor: colors.error,

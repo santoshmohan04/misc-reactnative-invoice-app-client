@@ -3,6 +3,9 @@ import { ScrollView, Text, View } from 'react-native';
 import { useRoute, type RouteProp } from '@react-navigation/native';
 import InnerPageHeader from '../../components/InnerPageHeader';
 import { AppButton } from '../../shared/components/AppButton';
+import { AppErrorMessage } from '../../shared/components/AppErrorMessage';
+import { AppErrorState } from '../../shared/components/AppErrorState';
+import { AppLoadingState } from '../../shared/components/AppLoadingState';
 import { useLazyGetInvoiceQuery } from '../../store/apis/dataApi';
 import type { RootStackParamList } from '../../types';
 import type { Invoice } from '../../types/domain';
@@ -22,17 +25,17 @@ const InvoicePdfPreview: React.FC = () => {
   const [fileUri, setFileUri] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const [operationError, setOperationError] = React.useState<string | null>(null);
   const [attempt, setAttempt] = React.useState(0);
   React.useEffect(() => {
     let active = true;
     setLoading(true);
     setError(null);
+    setOperationError(null);
     setFileUri(null);
     if (!invoiceId) {
-      if (!invoiceId) {
-        setLoading(false);
-        setError('Invoice identifier is missing.');
-      }
+      setLoading(false);
+      setError('Invoice identifier is missing.');
       return () => { active = false; };
     }
     void (async () => {
@@ -44,9 +47,9 @@ const InvoicePdfPreview: React.FC = () => {
         const file = await generateInvoicePdfFile(documentData);
         if (!active) return;
         setFileUri(file.uri);
-      } catch (failure) {
+      } catch {
         if (!active) return;
-        setError(failure instanceof Error ? failure.message : 'The PDF could not be generated.');
+        setError('The invoice PDF could not be generated. Check your connection and try again.');
       } finally {
         if (active) setLoading(false);
       }
@@ -56,20 +59,22 @@ const InvoicePdfPreview: React.FC = () => {
 
   const openPdf = async () => {
     if (!fileUri) return;
+    setOperationError(null);
     try {
       const opened = await openInvoicePdf(fileUri);
-      if (!opened) setError('PDF preview is unavailable on this device.');
+      if (!opened) setOperationError('PDF preview is unavailable on this device.');
     } catch {
-      setError('The PDF could not be opened.');
+      setOperationError('The PDF could not be opened.');
     }
   };
 
   const printPdf = async () => {
     if (!invoice) return;
+    setOperationError(null);
     try {
       await printInvoice(buildInvoiceDocumentData(invoice));
     } catch {
-      setError('The PDF could not be sent to the printer.');
+      setOperationError('The PDF could not be sent to the printer.');
     }
   };
 
@@ -77,21 +82,16 @@ const InvoicePdfPreview: React.FC = () => {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <InnerPageHeader title="PDF Preview" />
       {loading ? (
-        <View accessibilityLabel="Generating PDF" style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg }}>
-          <Text style={{ color: colors.textSecondary }}>Generating PDF...</Text>
-        </View>
+        <AppLoadingState message="Generating PDF..." style={{ flex: 1 }} />
       ) : error ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg }}>
-          <Text accessibilityRole="alert" style={{ color: colors.error, fontSize: 16, fontWeight: '700', textAlign: 'center' }}>
-            PDF unavailable
-          </Text>
-          <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 6, marginBottom: spacing.md }}>
-            {error}
-          </Text>
-          <AppButton title="Retry" onPress={() => setAttempt((value) => value + 1)} />
-        </View>
+        <AppErrorState
+          title="PDF unavailable"
+          message={error}
+          onRetry={invoiceId ? () => setAttempt((value) => value + 1) : undefined}
+        />
       ) : (
         <ScrollView contentContainerStyle={{ flexGrow: 1, padding: spacing.lg, justifyContent: 'center' }}>
+          {operationError ? <AppErrorMessage message={operationError} /> : null}
           <View style={{
             minHeight: 220,
             borderWidth: 1,

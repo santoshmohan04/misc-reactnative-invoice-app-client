@@ -53,8 +53,8 @@ describe('ItemForm', () => {
   test('prepopulates an item and submits a numeric price', async () => {
     mockItem = { _id: 'item-1', name: 'Consulting Hour', price: '125.50', description: 'Professional consulting' };
     const view = await render(<ItemForm />);
-    expect(view.getByLabelText('Item name').props.value).toBe('Consulting Hour');
-    expect(view.getByLabelText('Unit price ($)').props.value).toBe('125.50');
+    expect(view.getByLabelText('Item name, required').props.value).toBe('Consulting Hour');
+    expect(view.getByLabelText('Unit price ($), required').props.value).toBe('125.50');
     await fireEvent.press(view.getByLabelText('Save Changes'));
 
     await waitFor(() => {
@@ -69,8 +69,8 @@ describe('ItemForm', () => {
 
   test('allows zero price and omits an empty description', async () => {
     const view = await render(<ItemForm />);
-    await fireEvent.changeText(view.getByLabelText('Item name'), 'Free Service');
-    await fireEvent.changeText(view.getByLabelText('Unit price ($)'), '0');
+    await fireEvent.changeText(view.getByLabelText('Item name, required'), 'Free Service');
+    await fireEvent.changeText(view.getByLabelText('Unit price ($), required'), '0');
     await fireEvent.press(view.getByLabelText('Create Item'));
     await waitFor(() => {
       expect(mockUpsert).toHaveBeenCalledWith({

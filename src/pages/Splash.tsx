@@ -15,6 +15,10 @@ import { useGetCustomersQuery } from '../store/apis/dataApi';
 import { useGetItemsQuery } from '../store/apis/dataApi';
 import type { RootStackParamList } from '../types';
 import { useAppTheme } from '../theme/ThemeProvider';
+import { AppButton } from '../shared/components/AppButton';
+import { AppLoadingState } from '../shared/components/AppLoadingState';
+import { AppErrorMessage } from '../shared/components/AppErrorMessage';
+import { radius, spacing } from '../theme/tokens';
 
 // Retry configuration
 const RETRY_CONFIG = {
@@ -67,13 +71,7 @@ const Splash = () => {
       const hasMinimalLoad = loadedAssets.invoices;
 
       if (!hasMinimalLoad) {
-        // Some data failed to load
-        const failedAssets = Object.keys(loadedAssets)
-          .filter((key): key is keyof typeof loadedAssets => key in loadedAssets)
-          .filter((key) => !loadedAssets[key])
-          .join(', ');
-
-        handleLoadError(new Error(`Failed to load: ${failedAssets}`));
+        handleLoadError();
         return;
       }
 
@@ -93,7 +91,7 @@ const Splash = () => {
     navigation,
   ]);
 
-  const handleLoadError = async (err: unknown) => {
+  const handleLoadError = async () => {
     const canRetry = retryCount < RETRY_CONFIG.MAX_RETRIES;
 
     if (canRetry) {
@@ -114,10 +112,7 @@ const Splash = () => {
       itemsQuery.refetch();
     } else {
       // No more retries - proceed with degraded state
-      const errorMsg =
-        (err as { message?: string })?.message || 'Connection error. Please check your network.';
-
-      setError(errorMsg);
+      setError('Some data could not be loaded. Check your connection and try again.');
       setIsLoadingPhase(false);
       setRetryCount(0);
 
@@ -147,32 +142,33 @@ const Splash = () => {
   }, []);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
           { paddingTop: insets.top, paddingBottom: insets.bottom },
         ]}
       >
-        <View style={styles.card}>
+        <View style={[styles.card, {
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+          padding: spacing.md,
+          borderRadius: radius.card,
+        }]}>
           <Logo />
 
           {isLoadingPhase && (
-            <View style={styles.loadingContainer}>
-              <Text style={styles.loadingText}>Loading your data...</Text>
-            </View>
+            <AppLoadingState message={error ?? 'Loading your data...'} size="small" />
           )}
 
           {error && !isLoadingPhase && (
             <View style={styles.errorContainer}>
-              <Text style={styles.errorTitle}>Something went wrong</Text>
-              <Text style={styles.errorMessage}>{error}</Text>
-              <Text style={styles.infoText}>
+              <AppErrorMessage message="Some data could not be loaded" />
+              <Text style={[styles.errorMessage, { color: colors.textSecondary }]}>{error}</Text>
+              <Text style={[styles.infoText, { color: colors.textSecondary }]}>
                 The app will start shortly with limited functionality.
               </Text>
-              <Text style={styles.retryButton} onPress={handleRetry}>
-                Retry Now
-              </Text>
+              <AppButton title="Retry Now" variant="outline" onPress={handleRetry} />
             </View>
           )}
         </View>
@@ -188,54 +184,24 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: spacing.sm,
   },
   card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.08)',
-    padding: 12,
-  },
-  loadingContainer: {
-    marginTop: 16,
-    alignItems: 'center',
-  },
-  loadingText: {
-    fontSize: 14,
-    color: '#666666',
-    fontWeight: '500',
   },
   errorContainer: {
-    marginTop: 20,
-    paddingHorizontal: 8,
-  },
-  errorTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#E74C3C',
-    marginBottom: 8,
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.xs,
   },
   errorMessage: {
     fontSize: 13,
-    color: '#555555',
     lineHeight: 18,
-    marginBottom: 12,
+    marginBottom: spacing.sm,
   },
   infoText: {
     fontSize: 12,
-    color: '#888888',
     fontStyle: 'italic',
-    marginBottom: 16,
-  },
-  retryButton: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#1E90FF',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    textAlign: 'center',
-    marginTop: 8,
+    marginBottom: spacing.md,
   },
 });
 

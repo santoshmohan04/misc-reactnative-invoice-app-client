@@ -67,9 +67,9 @@ describe('CustomerForm', () => {
       addresses: ['12 Calculation Lane'],
     };
     const view = await render(<CustomerForm />);
-    expect(view.getByLabelText('Customer name').props.value).toBe('Ada Lovelace');
-    expect(view.getByLabelText('Email').props.value).toBe('ada@example.com');
-    await fireEvent.changeText(view.getByLabelText('Address'), '12 Calculation Lane');
+    expect(view.getByLabelText('Customer name, required').props.value).toBe('Ada Lovelace');
+    expect(view.getByLabelText('Email, required').props.value).toBe('ada@example.com');
+    await fireEvent.changeText(view.getByLabelText('Address, required'), '12 Calculation Lane');
     await fireEvent.press(view.getByLabelText('Save Changes'));
 
     await waitFor(() => {

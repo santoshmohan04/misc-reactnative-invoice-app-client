@@ -58,13 +58,14 @@ export const AppButton: React.FC<AppButtonProps> = ({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
       onPress={onPress}
       style={({ pressed }) => [style, pressed && !isDisabled ? { opacity: 0.82 } : null]}
     >
       {loading ? (
         <ActivityIndicator
-          accessibilityLabel="Loading"
+          accessible={false}
           color={variant === 'outline' || variant === 'ghost' || variant === 'secondary' ? colors.primary : colors.buttonText}
         />
       ) : (

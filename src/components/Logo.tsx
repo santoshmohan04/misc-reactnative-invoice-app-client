@@ -5,6 +5,7 @@
 
 import React from 'react';
 import { Image, StyleSheet, Text, View, ViewStyle, TextStyle, ImageStyle } from 'react-native';
+import { useAppTheme } from '../theme/ThemeProvider';
 
 interface LogoProps {
   size?: number;
@@ -15,6 +16,7 @@ interface LogoProps {
  * Logo - App branding component with logo image and text
  */
 const Logo: React.FC<LogoProps> = ({ size = 120, textSize = 22 }) => {
+  const { colors } = useAppTheme();
   return (
     <View style={styles.container}>
       <Image
@@ -23,7 +25,7 @@ const Logo: React.FC<LogoProps> = ({ size = 120, textSize = 22 }) => {
         resizeMode="contain"
         accessibilityLabel="Invoice App Logo"
       />
-      <Text style={[styles.logoText, { fontSize: textSize }]}>Invoice App</Text>
+      <Text style={[styles.logoText, { fontSize: textSize, color: colors.textPrimary }]}>Invoice App</Text>
     </View>
   );
 };
@@ -44,7 +46,6 @@ const styles = StyleSheet.create<Styles>({
   },
   logoText: {
     marginVertical: 15,
-    color: 'rgba(0,0,0,0.7)',
     fontWeight: '600',
   },
 });

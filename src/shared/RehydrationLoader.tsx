@@ -4,28 +4,25 @@
  */
 
 import React from 'react';
-import { View, StyleSheet, ActivityIndicator } from 'react-native';
+import { View } from 'react-native';
 import Logo from '../components/Logo';
+import { useAppTheme } from '../theme/ThemeProvider';
+import { AppLoadingState } from './components/AppLoadingState';
+import { spacing } from '../theme/tokens';
 
 const RehydrationLoader: React.FC = () => {
+  const { colors } = useAppTheme();
   return (
-    <View style={styles.container}>
+    <View style={{
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: colors.background,
+    }}>
       <Logo />
-      <ActivityIndicator size="large" color="#2196F3" style={styles.spinner} />
+      <AppLoadingState message="Preparing your account..." style={{ padding: spacing.md }} />
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#1c313a',
-  },
-  spinner: {
-    marginTop: 20,
-  },
-});
 
 export default RehydrationLoader;

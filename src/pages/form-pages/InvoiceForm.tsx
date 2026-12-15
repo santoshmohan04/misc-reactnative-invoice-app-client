@@ -41,7 +41,7 @@ type InvoiceSavePayload = Omit<
 
 const draftPersistence = new InvoiceDraftPersistence<InvoiceSavePayload>();
 const FIELD_STYLE = {
-  minHeight: 40,
+  minHeight: 48,
   borderWidth: 1,
   borderRadius: 6,
   paddingHorizontal: 8,
@@ -73,7 +73,7 @@ const invoiceFromResponse = (response: unknown): Record<string, unknown> | null 
 
 const FieldError: React.FC<{ message?: string }> = ({ message }) => {
   const { colors } = useAppTheme();
-  return message ? <Text style={[styles.fieldError, { color: colors.error }]}>{message}</Text> : null;
+  return message ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.fieldError, { color: colors.error }]}>{message}</Text> : null;
 };
 
 const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) => {
@@ -557,7 +557,7 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {(isLoading || isSaving) && <Loader />}
+      {(isLoading || isSaving) && <Loader message={isSaving ? 'Saving invoice...' : 'Loading invoice...'} />}
       <InnerPageHeader title={invoiceFormTitle(invoice)} />
       <ScrollView contentContainerStyle={[styles.scrollContent, { paddingHorizontal: spacing.lg, paddingTop: spacing.lg }]}>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.card }]}>
@@ -567,6 +567,8 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
             name="number"
             render={({ field: { value } }) => (
               <TextInput
+                accessibilityLabel="Invoice number"
+                accessibilityState={{ disabled: true }}
                 style={[FIELD_STYLE, styles.readOnly, {
                   borderColor: colors.border,
                   backgroundColor: colors.surfaceSecondary,
@@ -591,6 +593,7 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
               <View>
                 <TextInput
                   accessibilityLabel="Search customers"
+                  accessibilityHint="Search for a customer, then select one from the customer list."
                   placeholder="Search customers"
                   value={customerSearchText}
                   onChangeText={setCustomerSearchText}
@@ -606,6 +609,8 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
                   backgroundColor: colors.inputBackground,
                 }]}>
                   <Picker
+                    accessibilityLabel="Customer, required"
+                    accessibilityHint={formState.errors.customer?.message}
                     selectedValue={typeof value === 'string' ? value : ''}
                     onValueChange={(selectedValue) => {
                       const customerId = String(selectedValue ?? '');
@@ -635,6 +640,8 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
             name="issued"
             render={({ field: { onChange, onBlur, value } }) => (
               <TextInput
+                accessibilityLabel="Issued date, required"
+                accessibilityHint={formState.errors.issued?.message}
                 style={[FIELD_STYLE, {
                   borderColor: formState.errors.issued ? colors.error : colors.inputBorder,
                   backgroundColor: colors.inputBackground,
@@ -644,6 +651,7 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
                 onChangeText={onChange}
                 onBlur={onBlur}
                 placeholder="YYYY-MM-DD"
+                placeholderTextColor={colors.placeholder}
               />
             )}
           />
@@ -657,6 +665,8 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
             name="due"
             render={({ field: { onChange, onBlur, value } }) => (
               <TextInput
+                accessibilityLabel="Due date, required"
+                accessibilityHint={formState.errors.due?.message}
                 style={[FIELD_STYLE, {
                   borderColor: formState.errors.due ? colors.error : colors.inputBorder,
                   backgroundColor: colors.inputBackground,
@@ -666,6 +676,7 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
                 onChangeText={onChange}
                 onBlur={onBlur}
                 placeholder="YYYY-MM-DD"
+                placeholderTextColor={colors.placeholder}
               />
             )}
           />
@@ -703,14 +714,18 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
               price={watchedItems[i]?.price}
             />
             <View style={styles.rowActions}>
-              <Button size="$2" onPress={() => remove(i)}>
-                <TText fontSize="$2">Remove</TText>
-              </Button>
+              <AppButton
+                title={`Remove item ${i + 1}`}
+                accessibilityLabel={`Remove invoice item ${i + 1}`}
+                variant="destructive"
+                fullWidth={false}
+                onPress={() => remove(i)}
+              />
             </View>
           </View>
         ))}
 
-        <Button onPress={() => append({ item: '', quantity: 1, price: 0, discount: 0 })}>
+        <Button accessibilityRole="button" accessibilityLabel="Add invoice item" onPress={() => append({ item: '', quantity: 1, price: 0, discount: 0 })}>
           <TText>+ Add Item</TText>
         </Button>
 
@@ -722,6 +737,8 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
             name="discount"
             render={({ field: { onChange, onBlur, value } }) => (
               <TextInput
+                accessibilityLabel="Invoice discount"
+                accessibilityHint={formState.errors.discount?.message}
                 style={[FIELD_STYLE, {
                   borderColor: colors.inputBorder,
                   backgroundColor: colors.inputBackground,
@@ -735,7 +752,7 @@ const InvoiceFormContent: React.FC<{ invoice?: InvoiceDetail }> = ({ invoice }) 
             )}
           />
           {!computeTotals.isValid ? (
-            <Text style={styles.fieldError}>{computeTotals.error}</Text>
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.fieldError, { color: colors.error }]}>{computeTotals.error}</Text>
           ) : null}
           <FieldError message={formState.errors.discount?.message} />
         </View>
@@ -894,20 +911,20 @@ const styles = StyleSheet.create({
   card: { padding: 10, marginBottom: 10, borderWidth: 1 },
   label: { fontSize: 13, marginBottom: 6 },
   selectionSearch: {
-    minHeight: 36,
+    minHeight: 48,
     borderWidth: 1,
     borderRadius: 6,
     paddingHorizontal: 8,
     marginBottom: 4,
   },
   pickerWrap: {
-    minHeight: 40,
+    minHeight: 48,
     borderWidth: 1,
     borderRadius: 6,
     justifyContent: 'center',
   },
   picker: {
-    minHeight: 40,
+    minHeight: 48,
     paddingHorizontal: 8,
   },
   exportRow: { flexDirection: 'row', gap: 8, marginTop: 12 },

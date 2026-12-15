@@ -106,12 +106,12 @@ describe('Profile and Settings runtime behavior', () => {
 
     await screen.findByText('Alex Merchant');
     await fireEvent.press(screen.getByRole('button', { name: 'Edit profile' }));
-    await fireEvent.changeText(screen.getByLabelText('Phone'), 'not a phone');
+    await fireEvent.changeText(screen.getByLabelText('Phone, required'), 'not a phone');
     await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByText('Enter a valid phone number')).toBeTruthy();
     expect(mockUpdateMutation).not.toHaveBeenCalled();
 
-    await fireEvent.changeText(screen.getByLabelText('Phone'), '+14155550000');
+    await fireEvent.changeText(screen.getByLabelText('Phone, required'), '+14155550000');
     await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() => expect(unwrap).toHaveBeenCalledTimes(1));
@@ -133,7 +133,7 @@ describe('Profile and Settings runtime behavior', () => {
 
     await screen.findByText('Alex Merchant');
     await fireEvent.press(screen.getByRole('button', { name: 'Edit profile' }));
-    await fireEvent.changeText(screen.getByLabelText('Business name'), 'Contoso');
+    await fireEvent.changeText(screen.getByLabelText('Business name, required'), 'Contoso');
     await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByText('Profile update failed')).toBeTruthy();
 
@@ -177,7 +177,7 @@ describe('Profile and Settings runtime behavior', () => {
 
     await screen.findByText('Alex Merchant');
     await fireEvent.press(screen.getByRole('button', { name: 'Edit profile' }));
-    await fireEvent.changeText(screen.getByLabelText('Business name'), 'Contoso');
+    await fireEvent.changeText(screen.getByLabelText('Business name, required'), 'Contoso');
     await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
 

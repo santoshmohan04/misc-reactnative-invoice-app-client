@@ -4,6 +4,9 @@ import { Picker } from '@react-native-picker/picker';
 import { useRoute, type RouteProp } from '@react-navigation/native';
 import InnerPageHeader from '../../components/InnerPageHeader';
 import { AppButton } from '../../shared/components/AppButton';
+import { AppEmptyState } from '../../shared/components/AppEmptyState';
+import { AppErrorMessage } from '../../shared/components/AppErrorMessage';
+import { AppLoadingState } from '../../shared/components/AppLoadingState';
 import { AppTextInput } from '../../shared/components/AppTextInput';
 import { useCreatePaymentMutation, useGetInvoiceQuery, useGetInvoicesQuery } from '../../store/apis/dataApi';
 import type { RootStackParamList } from '../../types';
@@ -147,14 +150,19 @@ const ManualPayment: React.FC = () => {
               placeholder="Invoice number or customer"
             />
             {invoicesQuery.isLoading ? (
-              <Text accessibilityLabel="Loading invoices" style={{ color: colors.textSecondary, marginBottom: spacing.md }}>Loading issued invoices...</Text>
+              <AppLoadingState message="Loading issued invoices..." size="small" style={{ padding: spacing.md }} />
             ) : invoicesQuery.isError ? (
               <View style={{ marginBottom: spacing.md }}>
-                <Text accessibilityRole="alert" style={{ color: colors.error, marginBottom: spacing.sm }}>Invoices could not be loaded.</Text>
+                <AppErrorMessage message="Invoices could not be loaded." />
                 <AppButton title="Retry" variant="outline" onPress={() => { void invoicesQuery.refetch(); }} fullWidth={false} />
               </View>
             ) : selectableInvoices.length === 0 ? (
-              <Text style={{ color: colors.textSecondary, marginBottom: spacing.md }}>No eligible issued invoices found.</Text>
+              <AppEmptyState
+                title="No eligible invoices"
+                message="No issued invoices are available. Add or issue an invoice before recording a payment."
+                icon="document-text-outline"
+                style={{ marginBottom: spacing.md }}
+              />
             ) : (
               <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: radius.card, backgroundColor: colors.surface, marginBottom: spacing.sm, paddingHorizontal: spacing.sm }}>
                 <Picker
@@ -196,7 +204,7 @@ const ManualPayment: React.FC = () => {
         ) : null}
 
         {initialInvoiceId && invoiceQuery.isLoading ? (
-          <Text accessibilityLabel="Loading invoice" style={{ color: colors.textSecondary, marginBottom: spacing.md }}>Loading invoice...</Text>
+          <AppLoadingState message="Loading invoice..." size="small" style={{ padding: spacing.md }} />
         ) : selectedInvoice ? (
           <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: radius.card, backgroundColor: colors.surface, padding: spacing.lg, marginBottom: spacing.md }}>
             <Text style={{ color: colors.textSecondary, fontSize: 12 }}>Invoice</Text>
@@ -207,7 +215,10 @@ const ManualPayment: React.FC = () => {
           </View>
         ) : null}
         {initialInvoiceId && invoiceQuery.isError ? (
-          <Text accessibilityRole="alert" style={{ color: colors.error, marginBottom: spacing.md }}>Invoice could not be loaded.</Text>
+          <View style={{ marginBottom: spacing.md }}>
+            <AppErrorMessage message="Invoice could not be loaded." />
+            <AppButton title="Retry invoice" variant="outline" onPress={() => { void invoiceQuery.refetch(); }} />
+          </View>
         ) : null}
         {selectedInvoice && !eligible ? (
           <Text accessibilityRole="alert" style={{ color: colors.warning, marginBottom: spacing.md }}>
@@ -246,7 +257,7 @@ const ManualPayment: React.FC = () => {
 
         {error ? <Text accessibilityRole="alert" style={{ color: colors.error, marginBottom: spacing.md }}>{error}</Text> : null}
         {success ? (
-          <Text accessibilityRole="alert" style={{ color: colors.success, marginBottom: spacing.md }}>{success}</Text>
+          <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: colors.success, marginBottom: spacing.md }}>{success}</Text>
         ) : null}
         <AppButton
           title="Record completed payment"

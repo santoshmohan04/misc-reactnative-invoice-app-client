@@ -1,6 +1,7 @@
 import React from 'react';
-import { Text, type TextInputProps } from 'react-native';
+import { Text, TextInput, type TextInputProps } from 'react-native';
 import { AppTextInput } from './AppTextInput';
+import { useAppTheme } from '../../theme/ThemeProvider';
 
 interface AppPasswordInputProps extends TextInputProps {
   label: string;
@@ -10,14 +11,15 @@ interface AppPasswordInputProps extends TextInputProps {
   required?: boolean;
 }
 
-export const AppPasswordInput: React.FC<AppPasswordInputProps> = ({
+export const AppPasswordInput = React.forwardRef<React.ComponentRef<typeof TextInput>, AppPasswordInputProps>(({
   label,
   error,
   showValue,
   onToggleVisibility,
   required,
   ...props
-}) => {
+}, ref) => {
+  const { colors } = useAppTheme();
   const controlled = typeof showValue === 'boolean';
   const [visible, setVisible] = React.useState(false);
   const isVisible = controlled ? showValue : visible;
@@ -25,6 +27,7 @@ export const AppPasswordInput: React.FC<AppPasswordInputProps> = ({
 
   return (
     <AppTextInput
+      ref={ref}
       {...props}
       label={label}
       required={required}
@@ -33,10 +36,10 @@ export const AppPasswordInput: React.FC<AppPasswordInputProps> = ({
       autoCapitalize="none"
       autoCorrect={false}
       textContentType={props.textContentType ?? 'password'}
-      trailing={<Text style={{ color: '#315FEA', fontSize: 13, fontWeight: '600' }}>{isVisible ? 'Hide' : 'Show'}</Text>}
+      trailing={<Text style={{ color: colors.primary, fontSize: 13, fontWeight: '600' }}>{isVisible ? 'Hide' : 'Show'}</Text>}
       onTrailingPress={toggle}
       trailingAccessibilityLabel={`${isVisible ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
     />
   );
-};
+});
 

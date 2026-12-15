@@ -39,9 +39,10 @@ function InvoiceItemRowInner({
   return (
     <View style={[styles.row, { borderTopColor: colors.border }]}>
       <View style={[styles.colLarge, { marginBottom: spacing.sm }]}>
-        <Text style={[styles.label, { color: colors.textSecondary }]}>Item</Text>
+        <Text style={[styles.label, { color: colors.textSecondary }]}>Item *</Text>
         <TextInput
           accessibilityLabel="Search catalogue items"
+          accessibilityHint="Search the catalogue, then choose an item from the selector."
           placeholder="Search catalogue"
           value={itemSearch}
           onChangeText={onItemSearchChange}
@@ -63,6 +64,8 @@ function InvoiceItemRowInner({
                 backgroundColor: colors.inputBackground,
               }]}>
                 <Picker
+                  accessibilityLabel={`Item ${index + 1}, required`}
+                  accessibilityHint={error?.message}
                   selectedValue={value ?? ''}
                   onValueChange={(itemValue) => {
                     const selected = String(itemValue ?? '');
@@ -77,7 +80,7 @@ function InvoiceItemRowInner({
                   ))}
                 </Picker>
               </View>
-              {error ? <Text style={[styles.error, { color: colors.error }]}>{error.message}</Text> : null}
+              {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.error, { color: colors.error }]}>{error.message}</Text> : null}
             </View>
           )}
         />
@@ -86,14 +89,17 @@ function InvoiceItemRowInner({
       </View>
 
       <View style={styles.colSmall}>
-        <Text style={[styles.label, { color: colors.textSecondary }]}>Qty</Text>
+        <Text style={[styles.label, { color: colors.textSecondary }]}>Quantity *</Text>
         <Controller
           control={control}
           name={`${prefix}.quantity` as any}
           defaultValue={0}
-          render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+          render={({ field: { onChange, onBlur, value, ref }, fieldState: { error } }) => (
             <View>
               <TextInput
+                ref={ref}
+                accessibilityLabel={`Quantity for item ${index + 1}, required`}
+                accessibilityHint={error?.message}
                 style={[styles.input, {
                   borderColor: error ? colors.error : colors.inputBorder,
                   backgroundColor: colors.inputBackground,
@@ -104,7 +110,7 @@ function InvoiceItemRowInner({
                 onBlur={onBlur}
                 keyboardType="numeric"
               />
-              {error ? <Text style={[styles.error, { color: colors.error }]}>{error.message}</Text> : null}
+              {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.error, { color: colors.error }]}>{error.message}</Text> : null}
             </View>
           )}
         />
@@ -137,26 +143,26 @@ const styles = StyleSheet.create({
   colSmall: { flexGrow: 1, flexBasis: 72 },
   label: { fontSize: 12, marginBottom: 4 },
   input: {
-    minHeight: 40,
+    minHeight: 48,
     borderWidth: 1,
     borderRadius: 6,
     paddingHorizontal: 8,
   },
   search: {
-    minHeight: 36,
+    minHeight: 48,
     borderWidth: 1,
     borderRadius: 6,
     paddingHorizontal: 8,
     marginBottom: 4,
   },
   pickerWrap: {
-    minHeight: 40,
+    minHeight: 48,
     borderWidth: 1,
     borderRadius: 6,
     justifyContent: 'center',
   },
   picker: {
-    minHeight: 40,
+    minHeight: 48,
   },
   invalid: {},
   error: { fontSize: 12, marginTop: 4 },
