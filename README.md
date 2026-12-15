@@ -44,8 +44,10 @@ hexadecimal theme colours. Available semantic values include `background`,
 `success`, `inputBackground`, `inputBorder`, and `placeholder`.
 
 The app supports system, light, and dark themes. Users can switch preferences
-from the Login screen; the preference is persisted with AsyncStorage and restored
-before the authenticated or unauthenticated routes render. Tamagui remains the
+from the Login or Settings screen; the preference is persisted with AsyncStorage
+and restored before the authenticated or unauthenticated routes render. Profile
+edits use the existing user profile endpoint and fields; Settings currently
+contains the locally persisted appearance preference. Tamagui remains the
 existing UI configuration provider, with the resolved light or dark theme passed
 through `TamaguiProvider`.
 

@@ -22,6 +22,7 @@ export type AppStackParamList = {
   splash: undefined;
   home: NavigatorScreenParams<BottomTabParamList> | undefined;
   profile: undefined;
+  settings: undefined;
   'change-password': undefined;
   invoiceForm: { invoice?: Invoice | null; newNumber?: string } | undefined;
   invoiceDetails: { invoiceId: string };

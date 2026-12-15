@@ -11,7 +11,7 @@ interface ThemeContextValue {
   preference: ThemePreference;
   theme: ThemeName;
   colors: typeof colors.light | typeof colors.dark;
-  setPreference: (preference: ThemePreference) => void;
+  setPreference: (preference: ThemePreference) => Promise<void>;
 }
 
 const ThemeContext = React.createContext<ThemeContextValue | null>(null);
@@ -23,7 +23,7 @@ export const useAppTheme = () => {
     preference: 'light' as const,
     theme: 'light' as const,
     colors: colors.light,
-    setPreference: () => undefined,
+    setPreference: () => Promise.resolve(),
   };
 };
 
@@ -42,9 +42,9 @@ export const ThemeProvider: React.FC<React.PropsWithChildren> = ({ children }) =
       .finally(() => setHydrated(true));
   }, []);
 
-  const setPreference = React.useCallback((nextPreference: ThemePreference) => {
+  const setPreference = React.useCallback(async (nextPreference: ThemePreference) => {
+    await AsyncStorage.setItem(THEME_STORAGE_KEY, nextPreference);
     setPreferenceState(nextPreference);
-    void AsyncStorage.setItem(THEME_STORAGE_KEY, nextPreference);
   }, []);
 
   const theme: ThemeName =

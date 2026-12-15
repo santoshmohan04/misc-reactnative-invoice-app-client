@@ -112,8 +112,16 @@ export const authApi = createApi({
       },
     }),
 
-    getCurrentUser: builder.query<unknown, void>({
+    getCurrentUser: builder.query<User, void>({
       query: () => API_ENDPOINTS.user.profile,
+      transformResponse: (response: unknown): User => {
+        const payload = unwrapSuccessPayload(response);
+        const user = asRecord(payload)?.user ?? payload;
+        if (!isUser(user)) {
+          throw new Error('Profile response is missing required user data');
+        }
+        return user;
+      },
       providesTags: ['User'],
     }),
 

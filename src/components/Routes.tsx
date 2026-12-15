@@ -29,6 +29,7 @@ import {
   Payments,
   PaymentDetails,
   ManualPayment,
+  Settings,
 } from '../pages/index';
 import type { BottomTabParamList, RootStackParamList } from '../types';
 import { ChangePassword, ForgotPassword, ResetPassword, ResetTokenContext } from '../pages/authentication/RecoveryScreens';
@@ -72,6 +73,7 @@ const AppStack: React.FC = () => {
       <Stack.Screen name="paymentDetails" component={PaymentDetails} />
       <Stack.Screen name="manualPayment" component={ManualPayment} />
       <Stack.Screen name="profile" component={Profile} />
+      <Stack.Screen name="settings" component={Settings} />
       <Stack.Screen name="change-password" component={ChangePassword} />
       <Stack.Screen name="reset-password" component={ResetPassword} />
     </Stack.Navigator>

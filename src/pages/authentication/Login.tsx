@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigation } from '@react-navigation/native';
@@ -46,15 +46,19 @@ export default function Login() {
       ? ((loginError.data as { message?: string } | undefined)?.message ?? null)
       : null;
   const displayError = authError || apiErrorMessage;
-  const cycleTheme = () => {
+  const cycleTheme = async () => {
     const next = preference === 'system' ? 'light' : preference === 'light' ? 'dark' : 'system';
-    setPreference(next);
+    try {
+      await setPreference(next);
+    } catch {
+      Alert.alert('Theme update failed', 'Your theme preference could not be saved. Please try again.');
+    }
   };
 
   return (
     <AppScreen>
       <View style={{ alignItems: 'flex-end', marginBottom: spacing.sm }}>
-        <Pressable accessibilityRole="button" onPress={cycleTheme} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.sm }}>
+        <Pressable accessibilityRole="button" onPress={() => { void cycleTheme(); }} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.sm }}>
           <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600' }}>
             Theme: {preference === 'system' ? 'System' : preference === 'dark' ? 'Dark' : 'Light'}
           </Text>
