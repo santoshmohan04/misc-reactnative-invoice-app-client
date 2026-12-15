@@ -31,7 +31,13 @@ export const API_ENDPOINTS = {
     edit: '/item/edit',
   },
   payment: {
-    create: '/payment/create',
+    create: '/api/payment/create',
+    all: '/api/payment/all',
+    detail: (paymentId: string) => `/api/payment/${paymentId}`,
+    status: (status: string) => `/api/payment/status/${status}`,
+    updateStatus: (paymentId: string) => `/api/payment/${paymentId}/status`,
+    statistics: '/api/payment/statistics/overview',
+    invoiceHistory: (invoiceId: string) => `/api/invoice/${invoiceId}/payments`,
   },
 } as const;
 

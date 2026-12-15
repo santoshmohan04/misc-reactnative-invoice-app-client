@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAppTheme } from '../theme/ThemeProvider';
 
 interface BottomActionBarProps {
   children: React.ReactNode;
@@ -14,9 +15,14 @@ interface BottomActionBarProps {
  */
 const BottomActionBar: React.FC<BottomActionBarProps> = ({ children, style }) => {
   const insets = useSafeAreaInsets();
+  const { colors } = useAppTheme();
 
   return (
-    <View style={[styles.container, { paddingBottom: 10 + insets.bottom }, style]}>
+    <View style={[styles.container, {
+      paddingBottom: 10 + insets.bottom,
+      borderTopColor: colors.border,
+      backgroundColor: colors.surface,
+    }, style]}>
       {children}
     </View>
   );
@@ -25,8 +31,6 @@ const BottomActionBar: React.FC<BottomActionBarProps> = ({ children, style }) =>
 const styles = StyleSheet.create({
   container: {
     borderTopWidth: 1,
-    borderTopColor: 'rgba(0,0,0,0.08)',
-    backgroundColor: '#ffffff',
     paddingHorizontal: 10,
     paddingTop: 10,
   },

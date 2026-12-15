@@ -4,8 +4,8 @@ import { unwrapSuccessPayload } from '@shared-api';
 import { getApiUrl } from '@config/env';
 import { createAuthenticatedBaseQuery } from './authenticatedBaseQuery';
 import { instrumentApiError, instrumentApiSuccess } from '../../shared/observability/apiInstrumentation';
-import type { Invoice, Customer, Item } from '../../types/domain';
-import type { UpsertCustomerRequest, UpsertInvoiceRequest, UpsertItemRequest } from '../../types/api';
+import type { Invoice, Customer, Item, Payment } from '../../types/domain';
+import type { CreatePaymentRequest, UpsertCustomerRequest, UpsertInvoiceRequest, UpsertItemRequest } from '../../types/api';
 
 const objectValue = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === 'object' ? value as Record<string, unknown> : null;
@@ -40,6 +40,35 @@ export interface ListPagination {
   totalPages: number;
   hasNextPage: boolean;
   hasPreviousPage: boolean;
+}
+
+export type PaymentStatus = Payment['status'];
+
+export interface PaymentListParams {
+  page?: number;
+  limit?: number;
+  status?: PaymentStatus;
+  sortBy?: 'createdAt' | 'updatedAt' | 'amount' | 'paid_on' | 'status';
+  sortOrder?: 'asc' | 'desc';
+}
+
+export interface PaymentCurrencyStatistics {
+  _id: string;
+  currency: string;
+  totalPayments: number;
+  totalAmount: string | null;
+  successfulPayments: number;
+  failedPayments: number;
+  refundedPayments: number;
+}
+
+export interface PaymentStatistics {
+  totalPayments: number;
+  successfulPayments: number;
+  failedPayments: number;
+  refundedPayments: number;
+  totalAmount: string | null;
+  byCurrency: PaymentCurrencyStatistics[];
 }
 
 const paginationFrom = (value: unknown): ListPagination | undefined => {
@@ -83,7 +112,7 @@ const baseQuery = createAuthenticatedBaseQuery(
 export const dataApi = createApi({
   reducerPath: 'dataApi',
   baseQuery,
-  tagTypes: ['Invoice', 'InvoiceDelivery', 'Customer', 'Item'],
+  tagTypes: ['Invoice', 'InvoiceDelivery', 'Customer', 'Item', 'Payment', 'PaymentStatistics'],
   endpoints: (builder) => ({
 
     // ── INVOICE ──────────────────────────────────────────────────────────────
@@ -167,6 +196,150 @@ export const dataApi = createApi({
       invalidatesTags: (_result, _error, { invoiceId }) => [{ type: 'Invoice', id: invoiceId }, { type: 'Invoice', id: 'LIST' }],
     }),
 
+    // ── PAYMENT ──────────────────────────────────────────────────────────────
+
+    createPayment: builder.mutation<{ payment: Payment }, { body: CreatePaymentRequest; idempotencyKey: string }>({
+      query: ({ body, idempotencyKey }) => ({
+        url: API_ENDPOINTS.payment.create,
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
+        body,
+      }),
+      transformResponse: (response: unknown) => {
+        const payload = objectValue(unwrapSuccessPayload(response));
+        const payment = objectValue(payload?.payment) as Payment | null;
+        if (!payment) throw new Error('The API response did not contain a payment.');
+        return { payment };
+      },
+      invalidatesTags: (_result, _error, arg) => [
+        { type: 'Payment', id: 'LIST' },
+        { type: 'Payment', id: 'STATUS' },
+        { type: 'Payment', id: `INVOICE:${arg.body.invoice}` },
+        { type: 'PaymentStatistics', id: 'OVERVIEW' },
+        { type: 'Invoice', id: arg.body.invoice },
+        { type: 'Invoice', id: 'LIST' },
+      ],
+    }),
+
+    getPayments: builder.query<{ payments: Payment[]; pagination?: ListPagination }, PaymentListParams | void>({
+      query: (params) => ({
+        url: API_ENDPOINTS.payment.all,
+        params: params ?? { page: 1, limit: 50 },
+      }),
+      transformResponse: (response: unknown) => {
+        const payload = objectValue(unwrapSuccessPayload(response));
+        return {
+          payments: listFrom<Payment>(response, 'payments'),
+          pagination: paginationFrom(payload),
+        };
+      },
+      providesTags: (result) => [
+        { type: 'Payment', id: 'LIST' },
+        ...(result?.payments ?? []).flatMap((payment) =>
+          payment._id ? [{ type: 'Payment' as const, id: payment._id }] : []
+        ),
+      ],
+    }),
+
+    getPaymentsByStatus: builder.query<{ payments: Payment[]; pagination?: ListPagination }, { status: PaymentStatus } & PaymentListParams>({
+      query: ({ status, ...params }) => ({
+        url: API_ENDPOINTS.payment.status(status),
+        params: { page: 1, limit: 50, ...params },
+      }),
+      transformResponse: (response: unknown) => {
+        const payload = objectValue(unwrapSuccessPayload(response));
+        return {
+          payments: listFrom<Payment>(response, 'payments'),
+          pagination: paginationFrom(payload),
+        };
+      },
+      providesTags: (_result, _error, arg) => [
+        { type: 'Payment', id: 'STATUS' },
+        { type: 'Payment', id: `STATUS:${arg.status}` },
+      ],
+    }),
+
+    getPayment: builder.query<Payment, string>({
+      query: (paymentId) => API_ENDPOINTS.payment.detail(paymentId),
+      transformResponse: (response: unknown) => {
+        const payload = objectValue(unwrapSuccessPayload(response));
+        const payment = objectValue(payload?.payment) as Payment | null;
+        if (!payment) throw new Error('The API response did not contain a payment.');
+        return payment;
+      },
+      providesTags: (_result, _error, id) => [{ type: 'Payment', id }],
+    }),
+
+    getPaymentStatistics: builder.query<PaymentStatistics, void>({
+      query: () => API_ENDPOINTS.payment.statistics,
+      transformResponse: (response: unknown) => {
+        const payload = objectValue(unwrapSuccessPayload(response));
+        if (!payload) throw new Error('The API response did not contain payment statistics.');
+        const byCurrency = Array.isArray(payload.byCurrency)
+          ? payload.byCurrency.flatMap((value) => {
+              const row = objectValue(value);
+              return row ? [row as unknown as PaymentCurrencyStatistics] : [];
+            })
+          : [];
+        return {
+          totalPayments: Number(payload.totalPayments ?? 0),
+          successfulPayments: Number(payload.successfulPayments ?? 0),
+          failedPayments: Number(payload.failedPayments ?? 0),
+          refundedPayments: Number(payload.refundedPayments ?? 0),
+          totalAmount: typeof payload.totalAmount === 'string' ? payload.totalAmount : null,
+          byCurrency,
+        };
+      },
+      providesTags: [{ type: 'PaymentStatistics', id: 'OVERVIEW' }],
+    }),
+
+    getInvoicePayments: builder.query<{ payments: Payment[]; pagination?: ListPagination }, { invoiceId: string } & PaymentListParams>({
+      query: ({ invoiceId, ...params }) => ({
+        url: API_ENDPOINTS.payment.invoiceHistory(invoiceId),
+        params: { page: 1, limit: 25, ...params },
+      }),
+      transformResponse: (response: unknown) => {
+        const payload = objectValue(unwrapSuccessPayload(response));
+        return {
+          payments: listFrom<Payment>(response, 'payments'),
+          pagination: paginationFrom(payload),
+        };
+      },
+      providesTags: (_result, _error, arg) => [
+        { type: 'Payment', id: `INVOICE:${arg.invoiceId}` },
+        { type: 'Invoice', id: arg.invoiceId },
+      ],
+    }),
+
+    updatePaymentStatus: builder.mutation<{ payment: Payment }, { paymentId: string; status: PaymentStatus; expectedVersion: number; reason?: string }>({
+      query: ({ paymentId, status, expectedVersion, reason }) => ({
+        url: API_ENDPOINTS.payment.updateStatus(paymentId),
+        method: 'PUT',
+        body: { status, expectedVersion, ...(reason ? { reason } : {}) },
+      }),
+      transformResponse: (response: unknown) => {
+        const payload = objectValue(unwrapSuccessPayload(response));
+        const payment = objectValue(payload?.payment) as Payment | null;
+        if (!payment) throw new Error('The API response did not contain a payment.');
+        return { payment };
+      },
+      invalidatesTags: (result, _error, arg) => {
+        const invoice = result?.payment.invoice;
+        const invoiceId = typeof invoice === 'string' ? invoice : invoice?._id ?? invoice?.id;
+        return [
+          { type: 'Payment', id: arg.paymentId },
+          { type: 'Payment', id: 'LIST' },
+          { type: 'Payment', id: 'STATUS' },
+          { type: 'PaymentStatistics', id: 'OVERVIEW' },
+          ...(invoiceId ? [
+            { type: 'Invoice' as const, id: invoiceId },
+            { type: 'Invoice' as const, id: 'LIST' },
+            { type: 'Payment' as const, id: `INVOICE:${invoiceId}` },
+          ] : []),
+        ];
+      },
+    }),
+
     // ── CUSTOMER ─────────────────────────────────────────────────────────────
 
     getCustomers: builder.query<{ customers: Customer[]; pagination?: ListPagination }, ListQueryParams | void>({
@@ -241,6 +414,13 @@ export const {
   useUpdateInvoiceStatusMutation,
   useUpsertInvoiceMutation,
   useSendInvoiceMutation,
+  useCreatePaymentMutation,
+  useGetPaymentsQuery,
+  useGetPaymentsByStatusQuery,
+  useGetPaymentQuery,
+  useGetPaymentStatisticsQuery,
+  useGetInvoicePaymentsQuery,
+  useUpdatePaymentStatusMutation,
   useGetCustomersQuery,
   useUpsertCustomerMutation,
   useGetItemsQuery,

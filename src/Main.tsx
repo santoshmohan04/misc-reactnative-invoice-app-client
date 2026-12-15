@@ -9,6 +9,7 @@ import { StatusBar, StyleSheet, View } from 'react-native';
 import Routes from './components/Routes';
 import { useAuthUser, useIsAuthenticated } from './store/hooks';
 import { setSentryUserContext } from './shared/observability/sentry';
+import { useAppTheme } from './theme/ThemeProvider';
 
 interface MainProps {}
 
@@ -19,6 +20,7 @@ interface MainProps {}
 const Main: React.FC<MainProps> = () => {
   const isAuthenticated = useIsAuthenticated();
   const user = useAuthUser();
+  const { theme } = useAppTheme();
 
   React.useEffect(() => {
     setSentryUserContext(
@@ -34,7 +36,7 @@ const Main: React.FC<MainProps> = () => {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} />
       <Routes isLoggedIn={isAuthenticated} />
     </View>
   );

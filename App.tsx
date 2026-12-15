@@ -4,9 +4,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { Provider } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
-import { TamaguiProvider } from 'tamagui';
 import { store, persistor } from './src/store';
-import tamaguiConfig from './tamagui.config';
+import { ThemeProvider } from './src/theme/ThemeProvider';
 import { initSentry } from './src/shared/observability/sentry';
 import {
   startJsThreadFreezeMonitor,
@@ -53,7 +52,7 @@ const App: React.FC = () => {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-        <TamaguiProvider config={tamaguiConfig} defaultTheme="light">
+        <ThemeProvider>
           <Provider store={store}>
             <PersistGate loading={<RehydrationLoader />} persistor={persistor}>
               <ErrorBoundary>
@@ -64,7 +63,7 @@ const App: React.FC = () => {
               </ErrorBoundary>
             </PersistGate>
           </Provider>
-        </TamaguiProvider>
+        </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

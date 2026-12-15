@@ -22,8 +22,14 @@ export type AppStackParamList = {
   splash: undefined;
   home: NavigatorScreenParams<BottomTabParamList> | undefined;
   profile: undefined;
+  settings: undefined;
   'change-password': undefined;
   invoiceForm: { invoice?: Invoice | null; newNumber?: string } | undefined;
+  invoiceDetails: { invoiceId: string };
+  invoicePdfPreview: { invoiceId: string };
+  payments: undefined;
+  paymentDetails: { paymentId: string };
+  manualPayment: { invoiceId?: string } | undefined;
   customerForm: { customer?: Customer | null } | undefined;
   itemForm: { item?: Item | null } | undefined;
 };
@@ -32,7 +38,9 @@ export type AppStackParamList = {
  * Bottom Tab Routes
  */
 export type BottomTabParamList = {
+  dashboard: undefined;
   invoices: undefined;
+  payments: undefined;
   customers: undefined;
   items: undefined;
 };

@@ -8,6 +8,13 @@ import CustomerForm from './form-pages/CustomerForm';
 import InvoiceForm from './form-pages/InvoiceForm';
 import Splash from './Splash';
 import Profile from './Profile';
+import Settings from './Settings';
+import Dashboard from './main/Dashboard';
+import InvoiceDetails from './invoices/InvoiceDetails';
+import InvoicePdfPreview from './invoices/InvoicePdfPreview';
+import Payments from './payments/Payments';
+import PaymentDetails from './payments/PaymentDetails';
+import ManualPayment from './payments/ManualPayment';
 
 export {
   Login,
@@ -20,4 +27,11 @@ export {
   InvoiceForm,
   Splash,
   Profile,
+  Settings,
+  Dashboard,
+  InvoiceDetails,
+  InvoicePdfPreview,
+  Payments,
+  PaymentDetails,
+  ManualPayment,
 };

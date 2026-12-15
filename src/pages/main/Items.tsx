@@ -1,184 +1,279 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { Button, Text } from 'tamagui';
-import { Ionicons } from '@expo/vector-icons';
+import React from 'react';
+import { FlatList, Pressable, Text, View } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
-import ListView from '../../components/ListView';
-import EmptyListPlaceHolder from '../../components/EmptyListPlaceHolder';
-import Loader from '../../components/Loader';
+import { Ionicons } from '@expo/vector-icons';
 import PageHeader from '../../components/MainPageHeader';
 import { Actions } from '../../utils/NavigationService';
-import { formatMoney } from '../../utils/money';
 import { useGetItemsQuery } from '../../store/apis/dataApi';
 import { useAuthUser } from '../../store/hooks';
-import type { Item } from '../../types';
-import RequestErrorState from '../../components/RequestErrorState';
 import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
-import { updatePageRecords } from '../../utils/list.utils';
 import { useListRefresh } from '../../shared/hooks/useListRefresh';
+import { useAppTheme } from '../../theme/ThemeProvider';
+import { radius, spacing } from '../../theme/tokens';
+import { ItemSearchBar } from '../../features/items/components/ItemSearchBar';
+import { ItemListItem } from '../../features/items/components/ItemListItem';
+import { ItemListSkeleton } from '../../features/items/components/ItemListSkeleton';
+import type { Item } from '../../types/domain';
 
-type ItemRecord = Item & { price?: number; description?: string };
+const ITEM_SORT_OPTIONS = [
+  { label: 'Name', value: 'name' },
+  { label: 'Price', value: 'price' },
+] as const;
 
 const Items: React.FC = () => {
   const user = useAuthUser();
   const currency = user?.base_currency ?? 'USD';
-  const [searchText, setSearchText] = useState('');
-  const [sortBy, setSortBy] = useState('name');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
-  const [page, setPage] = useState(1);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const loadMoreRequested = useRef(false);
+  const { colors } = useAppTheme();
+  const [searchText, setSearchText] = React.useState('');
+  const [sortBy, setSortBy] = React.useState('name');
+  const [sortOrder, setSortOrder] = React.useState<'asc' | 'desc'>('asc');
+  const [page, setPage] = React.useState(1);
   const search = useDebouncedValue(searchText.trim(), 300);
-  const listKey = JSON.stringify([search, sortBy, sortOrder]);
-  const queryArgs = useMemo(() => ({
+  const searchSettled = search === searchText.trim();
+  const queryArgs = React.useMemo(() => ({
     page,
     limit: 25,
     search: search || undefined,
     sortBy,
     sortOrder,
   }), [page, search, sortBy, sortOrder]);
-  const { currentData, isLoading, isFetching, isError, refetch } = useGetItemsQuery(queryArgs);
-  const [loadedItems, setLoadedItems] = useState<{ key: string; items: ItemRecord[] }>({ key: '', items: [] });
-  const searchSettled = search === searchText.trim();
-  const { refresh, refreshing } = useListRefresh(page, setPage, listKey, searchSettled, refetch, () => {
-    loadMoreRequested.current = false;
-    setLoadingMore(false);
-    setLoadedItems({ key: listKey, items: [] });
-  });
+  const { currentData, isLoading, isFetching, isError, refetch } =
+    useGetItemsQuery(queryArgs);
+  const { refresh, refreshing } = useListRefresh(
+    page,
+    setPage,
+    JSON.stringify(queryArgs),
+    searchSettled,
+    refetch,
+    () => setPage(1),
+  );
 
-  useEffect(() => {
-    if (!currentData || refreshing || !searchSettled || isError) return;
-    setLoadedItems((current) =>
-      updatePageRecords(current, listKey, page, currentData.items as ItemRecord[]));
-  }, [currentData, isError, listKey, page, refreshing, searchSettled]);
+  const items = searchSettled ? (currentData?.items ?? []) as Item[] : [];
+  const pagination = currentData?.pagination;
+  const currentPage = pagination?.page ?? page;
+  const totalPages = pagination?.totalPages;
+  const hasPrevious = pagination?.hasPreviousPage ?? currentPage > 1;
+  const hasNext = pagination?.hasNextPage ?? false;
 
-  useEffect(() => {
-    if (currentData?.pagination?.page === page || isError) {
-      loadMoreRequested.current = false;
-      setLoadingMore(false);
-    }
-  }, [currentData, isError, page]);
-
-  const itemsList = searchSettled && loadedItems.key === listKey ? loadedItems.items : [];
-  const loadNextPage = (): void => {
-    if (!searchSettled || refreshing || isFetching || loadingMore || loadMoreRequested.current || !currentData?.pagination?.hasNextPage) return;
-    loadMoreRequested.current = true;
-    setLoadingMore(true);
-    setPage((current) => current + 1);
+  const clearSearch = () => {
+    setSearchText('');
+    setPage(1);
   };
 
-  return (
-    <View style={styles.container}>
-      {isLoading && <Loader />}
-      <PageHeader title="Items" />
-      <View style={styles.content}>
-        <View style={styles.filters}>
-          <View style={styles.searchWrap}>
-            <TextInput
-              accessibilityLabel="Search items"
-              placeholder="Search item name or description"
-              placeholderTextColor="#64748b"
-              value={searchText}
-              onChangeText={(value) => { setSearchText(value); setPage(1); }}
-              style={styles.search}
-            />
-            {searchText.length > 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Clear search"
-                onPress={() => { setSearchText(''); setPage(1); }}
-                style={styles.clearBtn}
-              >
-                <Ionicons name="close-circle" size={18} color="#64748b" />
-              </Pressable>
-            ) : null}
-          </View>
-          <View style={styles.filterRow}>
-            <Picker
-              accessibilityLabel="Sort items by"
-              selectedValue={sortBy}
-              onValueChange={(value) => { setSortBy(String(value)); setPage(1); }}
-              style={styles.filterPicker}
-              dropdownIconColor="#475569"
-            >
-              {['name', 'price'].map((value) => (
-                <Picker.Item key={value} label={`Sort: ${value}`} value={value} color="#0f172a" />
-              ))}
-            </Picker>
-            <Picker
-              accessibilityLabel="Item sort direction"
-              selectedValue={sortOrder}
-              onValueChange={(value) => { setSortOrder(value as 'asc' | 'desc'); setPage(1); }}
-              style={styles.directionPicker}
-              dropdownIconColor="#475569"
-            >
-              <Picker.Item label="↑" value="asc" color="#0f172a" />
-              <Picker.Item label="↓" value="desc" color="#0f172a" />
-            </Picker>
-          </View>
+  const renderEmpty = () => (
+    <View style={{
+      marginHorizontal: spacing.lg,
+      marginTop: spacing.xl,
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.card,
+      backgroundColor: colors.surface,
+      padding: spacing.xl,
+    }}>
+      <View style={{
+        width: 48,
+        height: 48,
+        borderRadius: radius.pill,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: colors.surfaceSecondary,
+        marginBottom: spacing.md,
+      }}>
+        <Ionicons name={searchText ? 'search-outline' : 'cube-outline'} size={24} color={colors.primary} />
+      </View>
+      <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700', textAlign: 'center' }}>
+        {searchText ? 'No matching items' : 'No items yet'}
+      </Text>
+      <Text style={{ color: colors.textSecondary, fontSize: 13, textAlign: 'center', marginTop: 6, marginBottom: spacing.md }}>
+        {searchText
+          ? 'Try a different item name or description.'
+          : 'Add an item to use it when creating invoices.'}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={searchText ? 'Clear item search' : 'Create item'}
+        onPress={searchText ? clearSearch : () => Actions.itemForm({ item: null })}
+        style={{ minHeight: 48, minWidth: 160, alignItems: 'center', justifyContent: 'center', borderRadius: radius.small, backgroundColor: colors.primary, paddingHorizontal: spacing.lg }}
+      >
+        <Text style={{ color: colors.buttonText, fontSize: 14, fontWeight: '700' }}>
+          {searchText ? 'Clear search' : 'Create item'}
+        </Text>
+      </Pressable>
+    </View>
+  );
+
+  const renderError = () => (
+    <View style={{
+      marginHorizontal: spacing.lg,
+      marginTop: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.error,
+      borderRadius: radius.card,
+      backgroundColor: colors.surface,
+      padding: spacing.lg,
+      alignItems: 'center',
+    }}>
+      <Text accessibilityRole="alert" style={{ color: colors.error, fontSize: 14, fontWeight: '700', textAlign: 'center' }}>
+        Item data could not be loaded
+      </Text>
+      <Text style={{ color: colors.textSecondary, fontSize: 13, textAlign: 'center', marginTop: 6, marginBottom: spacing.md }}>
+        Check your connection and try again. Your search and sorting will be preserved.
+      </Text>
+      <Pressable accessibilityRole="button" onPress={() => { void refetch(); }} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg }}>
+        <Text style={{ color: colors.primary, fontSize: 14, fontWeight: '700' }}>Retry</Text>
+      </Pressable>
+    </View>
+  );
+
+  const listHeader = (
+    <View>
+      <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm }}>
+        <ItemSearchBar
+          value={searchText}
+          onChange={(value) => { setSearchText(value); setPage(1); }}
+          onClear={clearSearch}
+        />
+        <View style={{
+          marginTop: spacing.sm,
+          flexDirection: 'row',
+          alignItems: 'center',
+          borderWidth: 1,
+          borderColor: colors.border,
+          borderRadius: radius.card,
+          backgroundColor: colors.surface,
+          padding: 4,
+        }}>
+          <Picker
+            accessibilityLabel="Sort items by"
+            selectedValue={sortBy}
+            onValueChange={(value) => { setSortBy(String(value)); setPage(1); }}
+            style={{ flex: 1, height: 48, color: colors.textPrimary }}
+            dropdownIconColor={colors.textSecondary}
+          >
+            {ITEM_SORT_OPTIONS.map((option) => (
+              <Picker.Item key={option.value} label={option.label} value={option.value} color={colors.textPrimary} />
+            ))}
+          </Picker>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Sort ${sortOrder === 'desc' ? 'descending' : 'ascending'}`}
+            onPress={() => { setSortOrder((current) => current === 'desc' ? 'asc' : 'desc'); setPage(1); }}
+            style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Ionicons name={sortOrder === 'desc' ? 'arrow-down-outline' : 'arrow-up-outline'} size={20} color={colors.primary} />
+          </Pressable>
         </View>
+      </View>
+
+      {pagination?.totalItems !== undefined ? (
+        <View style={{
+          marginHorizontal: spacing.lg,
+          marginBottom: spacing.md,
+          minHeight: 68,
+          borderWidth: 1,
+          borderColor: colors.border,
+          borderRadius: radius.card,
+          backgroundColor: colors.surface,
+          padding: spacing.sm,
+          justifyContent: 'center',
+        }}>
+          <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '600' }}>Total items</Text>
+          <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '700', marginTop: 4 }}>
+            {pagination.totalItems}
+          </Text>
+        </View>
+      ) : null}
+      {isError ? renderError() : null}
+    </View>
+  );
+
+  const listFooter = (
+    <View style={{
+      minHeight: 64,
+      marginHorizontal: spacing.lg,
+      marginBottom: spacing.xxl,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Previous item page"
+        accessibilityState={{ disabled: !hasPrevious || isFetching }}
+        disabled={!hasPrevious || isFetching}
+        onPress={() => setPage((current) => Math.max(1, current - 1))}
+        style={{ minWidth: 96, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, opacity: !hasPrevious || isFetching ? 0.45 : 1 }}
+      >
+        <Ionicons name="chevron-back-outline" size={18} color={colors.primary} />
+        <Text style={{ color: colors.primary, fontWeight: '700' }}>Previous</Text>
+      </Pressable>
+      <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+        {isFetching ? 'Updating...' : `Page ${currentPage}${totalPages ? ` of ${totalPages}` : ''}`}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Next item page"
+        accessibilityState={{ disabled: !hasNext || isFetching }}
+        disabled={!hasNext || isFetching}
+        onPress={() => setPage((current) => current + 1)}
+        style={{ minWidth: 96, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, opacity: !hasNext || isFetching ? 0.45 : 1 }}
+      >
+        <Text style={{ color: colors.primary, fontWeight: '700' }}>Next</Text>
+        <Ionicons name="chevron-forward-outline" size={18} color={colors.primary} />
+      </Pressable>
+    </View>
+  );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <PageHeader title="Items" onRefresh={() => { void refetch(); }} isRefreshing={refreshing || (isFetching && !isLoading)} />
+      {!searchSettled || ((isLoading || isFetching) && !currentData) ? (
+        <View style={{ flex: 1 }}>
+          <View style={{ height: 64 }} />
+          <ItemListSkeleton />
+        </View>
+      ) : (
         <FlatList
-          contentContainerStyle={styles.listContent}
-          ListEmptyComponent={isError
-            ? <RequestErrorState onRetry={() => { void refetch(); }} />
-            : isLoading || isFetching || refreshing || !searchSettled
-              ? undefined
-              : <EmptyListPlaceHolder type="item" message="No items found.\nPress the plus button to add new items." />}
-          ListFooterComponent={isError && itemsList.length > 0
-            ? <RequestErrorState onRetry={() => { void refetch(); }} />
-            : loadingMore ? <Text style={styles.loadingMore}>Loading more items…</Text> : undefined}
-          data={itemsList}
+          data={items}
+          keyExtractor={(item, index) => item._id || `${item.name}-${index}`}
           onRefresh={refresh}
-          refreshing={refreshing || (isFetching && !loadingMore)}
-          onEndReached={loadNextPage}
-          onEndReachedThreshold={0.4}
+          refreshing={refreshing}
+          ListHeaderComponent={listHeader}
+          ListEmptyComponent={isError || items.length > 0 ? undefined : renderEmpty()}
+          ListFooterComponent={items.length > 0 || pagination ? listFooter : undefined}
           renderItem={({ item }) => (
-            <ListView
-              title={item.name}
-              subtitle={item.description}
-              right={formatMoney(item.price, currency)}
-              handleClickEvent={() => Actions.itemForm({ item })}
+            <ItemListItem
+              item={item}
+              currency={currency}
+              onEdit={() => Actions.itemForm({ item })}
             />
           )}
-          keyExtractor={(item, index) => item._id || index.toString()}
+          contentContainerStyle={{ paddingBottom: spacing.lg }}
+          keyboardShouldPersistTaps="handled"
         />
-        <Button circular style={styles.fab} onPress={() => Actions.itemForm({ item: null })}>
-          <Text style={styles.fabText}>+</Text>
-        </Button>
-      </View>
+      )}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Create item"
+        onPress={() => Actions.itemForm({ item: null })}
+        style={({ pressed }) => ({
+          position: 'absolute',
+          right: spacing.lg,
+          bottom: spacing.lg,
+          width: 56,
+          height: 56,
+          borderRadius: radius.pill,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: colors.primary,
+          opacity: pressed ? 0.82 : 1,
+        })}
+      >
+        <Ionicons name="add" size={30} color={colors.buttonText} />
+      </Pressable>
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  content: { flex: 1 },
-  filters: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
-  searchWrap: { position: 'relative', justifyContent: 'center' },
-  search: { minHeight: 40, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingLeft: 10, paddingRight: 34, color: '#0f172a', backgroundColor: '#ffffff' },
-  clearBtn: { position: 'absolute', right: 6, padding: 6 },
-  filterRow: { flexDirection: 'row', alignItems: 'center' },
-  filterPicker: { flex: 1, height: 54, color: '#0f172a' },
-  directionPicker: { width: 76, height: 54, color: '#0f172a' },
-  listContent: { paddingBottom: 96 },
-  loadingMore: { padding: 12, textAlign: 'center', color: '#64748b' },
-  fab: {
-    position: 'absolute',
-    right: 16,
-    bottom: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#5067FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  fabText: {
-    color: '#ffffff',
-    fontSize: 28,
-    lineHeight: 28,
-    marginTop: -2,
-  },
-});
 
 export default Items;

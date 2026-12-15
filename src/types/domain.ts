@@ -130,6 +130,10 @@ export interface Invoice {
   total?: number | string;
   currency?: string;
   currencyPrecision?: number;
+  amount_paid?: number | string;
+  amount_due?: number | string;
+  payment?: { status?: string; amountDue?: number | string; amountPaid?: number | string; currency?: string };
+  payments?: Payment[];
   status?: 'draft' | 'issued' | 'paid' | 'void' | 'archived' | 'sent' | 'cancelled';
   issuedSnapshot?: InvoiceSnapshot;
   snapshot?: InvoiceSnapshot;
@@ -144,13 +148,21 @@ export interface Invoice {
  * Payment types
  */
 export interface Payment {
-  _id: string;
-  invoice: string; // invoice ID
-  amount: number;
-  status: 'pending' | 'completed' | 'failed';
-  paymentLink?: string;
-  createdAt: number;
-  updatedAt: number;
+  _id?: string;
+  id?: string;
+  invoice: string | Invoice;
+  amount: number | string;
+  amount_paid?: number | string;
+  amount_due?: number | string;
+  currency?: string;
+  method?: 'card' | 'cash' | 'bank_transfer' | 'check';
+  status: 'pending' | 'completed' | 'failed' | 'cancelled';
+  statusVersion?: number;
+  paid_on?: string | number;
+  processedAt?: string | number;
+  refundedAt?: string | number;
+  createdAt?: number | string;
+  updatedAt?: number | string;
 }
 
 /**
