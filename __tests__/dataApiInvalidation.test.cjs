@@ -19,15 +19,33 @@ const endpoints = {
   },
   customer: { all: '/customer/all', create: '/customer/create' },
   item: { all: '/item/all', create: '/item/create' },
+  payment: {
+    all: '/api/payment/all',
+    create: '/api/payment/create',
+    status: (status) => `/api/payment/status/${status}`,
+    updateStatus: (id) => `/api/payment/${id}/status`,
+    invoiceHistory: (id) => `/api/invoice/${id}/payments`,
+  },
 };
 const baseQuery = async (arg) => {
   const url = typeof arg === 'string' ? arg : arg.url;
   const method = typeof arg === 'string' ? 'GET' : arg.method ?? 'GET';
   calls.push(`${method} ${url}`);
-  if (method !== 'GET') return { data: {} };
+  if (method !== 'GET') {
+    if (url === '/api/payment/create' || url.startsWith('/api/payment/') && url.endsWith('/status')) {
+      return { data: { payment: { _id: 'pay-1', invoice: 'inv-1', status: 'pending', amount: '10.00' } } };
+    }
+    return { data: {} };
+  }
   if (url === '/invoice/all') return { data: { invoices: [] } };
   if (url === '/customer/all') return { data: { customers: [] } };
   if (url === '/item/all') return { data: { items: [] } };
+  if (url === '/api/invoice/inv-1/payments') {
+    return { data: { payments: [], page: 1, limit: 25, skip: 0, totalItems: 0, totalPages: 0 } };
+  }
+  if (url.startsWith('/api/payment/')) {
+    return { data: { payments: [], page: 1, limit: 25, skip: 0, totalItems: 0, totalPages: 0 } };
+  }
   if (url === '/invoice/inv-1') {
     return { data: { invoice: { customer: { _id: 'cust-1' }, items: [{ item: { _id: 'item-1' } }] } } };
   }
@@ -64,6 +82,10 @@ async function setup() {
     dataApi.endpoints.getInvoice.initiate('inv-1'),
     dataApi.endpoints.getInvoice.initiate('inv-2'),
     dataApi.endpoints.getInvoiceDelivery.initiate('inv-1'),
+    dataApi.endpoints.getPayments.initiate({ page: 1, limit: 25 }),
+    dataApi.endpoints.getInvoicePayments.initiate({ invoiceId: 'inv-1', page: 1, limit: 25 }),
+    ...['pending', 'completed', 'failed', 'cancelled'].map((status) =>
+      dataApi.endpoints.getPaymentsByStatus.initiate({ status, page: 1, limit: 25 })),
   ].map((action) => store.dispatch(action));
   await Promise.all(subscriptions);
   calls.length = 0;
@@ -90,7 +112,7 @@ test('creating and updating invoices invalidate affected lists and only the upda
   }), ['GET /invoice/all', 'GET /customer/all']);
   await checkMutation(dataApi.endpoints.upsertInvoice.initiate({
     body: { _id: 'inv-1' }, idempotencyKey: 'key-1234',
-  }), ['GET /invoice/all', 'GET /customer/all', 'GET /invoice/inv-1']);
+  }), ['GET /invoice/all', 'GET /customer/all', 'GET /invoice/inv-1', 'GET /api/invoice/inv-1/payments']);
 });
 
 test('customer and item updates invalidate related populated details but not unrelated details', async () => {
@@ -107,5 +129,40 @@ test('customer and item updates invalidate related populated details but not unr
 test('sending an invoice refreshes its status and delivery data', async () => {
   await checkMutation(dataApi.endpoints.sendInvoice.initiate({
     invoiceId: 'inv-1', idempotencyKey: 'key-1234',
-  }), ['GET /invoice/all', 'GET /invoice/inv-1', 'GET /invoice/inv-1/delivery']);
+  }), [
+    'GET /invoice/all',
+    'GET /invoice/inv-1',
+    'GET /invoice/inv-1/delivery',
+    'GET /api/invoice/inv-1/payments',
+  ]);
+});
+
+test('creating a payment refreshes all and status-filtered payment lists', async () => {
+  await checkMutation(dataApi.endpoints.createPayment.initiate({
+    body: { invoice: 'inv-1', amount: '10.00', method: 'cash' }, idempotencyKey: 'key-1234',
+  }), [
+    'GET /api/payment/all',
+    'GET /api/payment/status/pending',
+    'GET /api/payment/status/completed',
+    'GET /api/payment/status/failed',
+    'GET /api/payment/status/cancelled',
+    'GET /api/invoice/inv-1/payments',
+    'GET /invoice/all',
+    'GET /invoice/inv-1',
+  ]);
+});
+
+test('updating payment status refreshes all status-filtered payment lists', async () => {
+  await checkMutation(dataApi.endpoints.updatePaymentStatus.initiate({
+    paymentId: 'pay-1', status: 'completed', expectedVersion: 1,
+  }), [
+    'GET /api/payment/all',
+    'GET /api/payment/status/pending',
+    'GET /api/payment/status/completed',
+    'GET /api/payment/status/failed',
+    'GET /api/payment/status/cancelled',
+    'GET /api/invoice/inv-1/payments',
+    'GET /invoice/all',
+    'GET /invoice/inv-1',
+  ]);
 });

@@ -129,11 +129,9 @@ const fileName = (number: string): string => `invoice-${number.replace(/[^\w-]+/
 export const generateInvoicePdfFile = async (data: InvoiceDocumentData): Promise<{ uri: string; name: string }> => {
   const html = buildInvoiceHtml(data);
   const name = fileName(data.number);
-  const { uri, base64 } = await Print.printToFileAsync({ html, base64: true });
-  if (!base64) return { uri, name };
-
+  const { uri } = await Print.printToFileAsync({ html });
   const target = new File(Paths.cache, name);
-  target.write(base64, { encoding: 'base64' });
+  await new File(uri).copy(target, { overwrite: true });
   return { uri: target.uri, name };
 };
 

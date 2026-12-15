@@ -47,9 +47,9 @@ jest.mock('expo-sharing', () => ({
 
 jest.mock('expo-file-system', () => ({
   Paths: { cache: 'file:///cache' },
-  File: jest.fn().mockImplementation((dir: string, name: string) => ({
-    uri: `${dir}/${name}`,
-    write: jest.fn(),
+  File: jest.fn().mockImplementation((...uris: string[]) => ({
+    uri: uris.length === 1 ? uris[0] : `${uris[0]}/${uris[1]}`,
+    copy: jest.fn(() => Promise.resolve()),
   })),
 }));
 

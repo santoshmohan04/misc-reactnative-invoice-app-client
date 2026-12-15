@@ -64,14 +64,14 @@ describe('invoicePdf', () => {
     });
   });
 
-  it('writes base64 PDF to cache directory with readable filename and shares it', async () => {
+  it('copies the generated PDF to the cache directory with a readable filename and shares it', async () => {
     await downloadInvoicePdf(sampleDoc);
 
     expect(Print.printToFileAsync).toHaveBeenCalledWith({
       html: expect.stringContaining('INV-000101'),
-      base64: true,
     });
     expect(File).toHaveBeenCalledWith('file:///cache', 'invoice-INV-000101.pdf');
+    expect(File).toHaveBeenCalledWith('file:///cache/invoice.pdf');
     expect(Sharing.shareAsync).toHaveBeenCalledWith(
       'file:///cache/invoice-INV-000101.pdf',
       {
@@ -80,6 +80,35 @@ describe('invoicePdf', () => {
         dialogTitle: 'invoice-INV-000101.pdf',
       },
     );
+  });
+
+  it('waits for the cached PDF copy before opening the share sheet', async () => {
+    const fileSystemMock = jest.requireMock('expo-file-system') as { File: jest.Mock };
+    const originalImplementation = fileSystemMock.File.getMockImplementation();
+    let finishCopy: (() => void) | undefined;
+    const copy = jest.fn(() => new Promise<void>((resolve) => {
+      finishCopy = resolve;
+    }));
+
+    fileSystemMock.File.mockImplementation((...uris: string[]) => ({
+      uri: uris.length === 1 ? uris[0] : `${uris[0]}/${uris[1]}`,
+      copy,
+    }));
+
+    try {
+      const download = downloadInvoicePdf(sampleDoc);
+      await Promise.resolve();
+      expect(copy).toHaveBeenCalled();
+      expect(Sharing.shareAsync).not.toHaveBeenCalled();
+
+      finishCopy?.();
+      await download;
+      expect(Sharing.shareAsync).toHaveBeenCalled();
+    } finally {
+      if (originalImplementation) {
+        fileSystemMock.File.mockImplementation(originalImplementation);
+      }
+    }
   });
 
   it('skips Sharing.shareAsync when sharing is unavailable', async () => {

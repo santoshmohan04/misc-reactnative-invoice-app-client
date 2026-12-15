@@ -213,6 +213,7 @@ export const dataApi = createApi({
       },
       invalidatesTags: (_result, _error, arg) => [
         { type: 'Payment', id: 'LIST' },
+        { type: 'Payment', id: 'STATUS' },
         { type: 'Payment', id: `INVOICE:${arg.body.invoice}` },
         { type: 'PaymentStatistics', id: 'OVERVIEW' },
         { type: 'Invoice', id: arg.body.invoice },
@@ -252,7 +253,10 @@ export const dataApi = createApi({
           pagination: paginationFrom(payload),
         };
       },
-      providesTags: (_result, _error, arg) => [{ type: 'Payment', id: `STATUS:${arg.status}` }],
+      providesTags: (_result, _error, arg) => [
+        { type: 'Payment', id: 'STATUS' },
+        { type: 'Payment', id: `STATUS:${arg.status}` },
+      ],
     }),
 
     getPayment: builder.query<Payment, string>({
@@ -325,8 +329,13 @@ export const dataApi = createApi({
         return [
           { type: 'Payment', id: arg.paymentId },
           { type: 'Payment', id: 'LIST' },
+          { type: 'Payment', id: 'STATUS' },
           { type: 'PaymentStatistics', id: 'OVERVIEW' },
-          ...(invoiceId ? [{ type: 'Invoice' as const, id: invoiceId }, { type: 'Invoice' as const, id: 'LIST' }] : []),
+          ...(invoiceId ? [
+            { type: 'Invoice' as const, id: invoiceId },
+            { type: 'Invoice' as const, id: 'LIST' },
+            { type: 'Payment' as const, id: `INVOICE:${invoiceId}` },
+          ] : []),
         ];
       },
     }),
