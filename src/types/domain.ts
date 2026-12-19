@@ -132,7 +132,7 @@ export interface Invoice {
   currencyPrecision?: number;
   amount_paid?: number | string;
   amount_due?: number | string;
-  payment?: { status?: string; amountDue?: number | string; amountPaid?: number | string; currency?: string };
+  payment?: string | { _id?: string; id?: string; status?: string; amountDue?: number | string; amountPaid?: number | string; currency?: string } | null;
   payments?: Payment[];
   status?: 'draft' | 'issued' | 'paid' | 'void' | 'archived' | 'sent' | 'cancelled';
   issuedSnapshot?: InvoiceSnapshot;

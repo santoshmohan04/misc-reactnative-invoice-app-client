@@ -11,6 +11,7 @@ const { outputText } = ts.transpileModule(fs.readFileSync(sourcePath, 'utf8'), {
   fileName: sourcePath,
 });
 const calls = [];
+const requests = [];
 const endpoints = {
   invoice: {
     all: '/invoice/all', create: '/invoice/create', send: '/invoice/send',
@@ -31,6 +32,7 @@ const baseQuery = async (arg) => {
   const url = typeof arg === 'string' ? arg : arg.url;
   const method = typeof arg === 'string' ? 'GET' : arg.method ?? 'GET';
   calls.push(`${method} ${url}`);
+  requests.push(arg);
   if (method !== 'GET') {
     if (url === '/api/payment/create' || url.startsWith('/api/payment/') && url.endsWith('/status')) {
       return { data: { payment: { _id: 'pay-1', invoice: 'inv-1', status: 'pending', amount: '10.00' } } };
@@ -128,13 +130,25 @@ test('customer and item updates invalidate related populated details but not unr
 
 test('sending an invoice refreshes its status and delivery data', async () => {
   await checkMutation(dataApi.endpoints.sendInvoice.initiate({
-    invoiceId: 'inv-1', idempotencyKey: 'key-1234',
+    invoiceId: 'inv-1', paymentId: 'pay-1', idempotencyKey: 'key-1234',
   }), [
     'GET /invoice/all',
     'GET /invoice/inv-1',
     'GET /invoice/inv-1/delivery',
     'GET /api/invoice/inv-1/payments',
   ]);
+  const send = requests.find((request) => request.url === '/invoice/send');
+  assert.deepEqual(send.body, { payment: 'pay-1' });
+  assert.equal(send.headers['Idempotency-Key'], 'key-1234');
+});
+
+test('issuing an invoice sends the supported PATCH status and refreshes its detail and list', async () => {
+  await checkMutation(dataApi.endpoints.updateInvoiceStatus.initiate({
+    invoiceId: 'inv-1', status: 'issued',
+  }), ['GET /invoice/all', 'GET /invoice/inv-1', 'GET /api/invoice/inv-1/payments']);
+  const issue = requests.find((request) => request.url === '/invoice/inv-1/status');
+  assert.equal(issue.method, 'PATCH');
+  assert.deepEqual(issue.body, { status: 'issued' });
 });
 
 test('creating a payment refreshes all and status-filtered payment lists', async () => {

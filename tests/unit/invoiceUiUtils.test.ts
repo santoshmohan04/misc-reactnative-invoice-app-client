@@ -1,4 +1,4 @@
-import { invoiceFormTitle, isInvoiceEditable } from '../../src/features/invoices/utils/invoiceUiUtils';
+import { invoiceFormTitle, invoicePaymentId, isInvoiceEditable, retryInvoiceSendWithNewKey } from '../../src/features/invoices/utils/invoiceUiUtils';
 import type { Invoice } from '../../src/types/domain';
 
 describe('invoice UI lifecycle utilities', () => {
@@ -18,5 +18,18 @@ describe('invoice UI lifecycle utilities', () => {
     expect(invoiceFormTitle()).toBe('Create Invoice');
     expect(invoiceFormTitle({ status: 'draft' } as Invoice)).toBe('Edit Invoice');
     expect(invoiceFormTitle({ status: 'issued' } as Invoice)).toBe('Invoice');
+  });
+
+  test('finds a populated payment reference without confusing invoice IDs with payment IDs', () => {
+    expect(invoicePaymentId({ _id: 'invoice-1', payment: { _id: 'payment-1' } } as Invoice)).toBe('payment-1');
+    expect(invoicePaymentId({ payment: 'payment-2' } as Invoice)).toBe('payment-2');
+    expect(invoicePaymentId({ payments: [{ id: 'payment-3' }] } as Invoice)).toBe('payment-3');
+    expect(invoicePaymentId({ _id: 'invoice-1' } as Invoice)).toBeUndefined();
+  });
+
+  test('only resets a send key when the backend explicitly requires a new key', () => {
+    expect(retryInvoiceSendWithNewKey({ data: { errors: { retryableWithSameKey: false } } })).toBe(true);
+    expect(retryInvoiceSendWithNewKey({ data: { errors: { retryableWithSameKey: true } } })).toBe(false);
+    expect(retryInvoiceSendWithNewKey({ status: 'FETCH_ERROR' })).toBe(false);
   });
 });

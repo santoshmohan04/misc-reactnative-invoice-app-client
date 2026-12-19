@@ -1,0 +1,15 @@
+2026-12-19 authenticated read-only production API evidence
+Credentials and tokens not recorded. Only GET requests follow authentication setup.
+
+POST /api/user/login: successful authentication; no token or account data recorded.
+GET /api/invoice/all?page=1&limit=25: 200; pagination.totalItems=28.
+GET /api/customer/all?page=1&limit=25: 200; pagination.totalItems=56.
+GET /api/item/all?page=1&limit=25: 200; pagination.totalItems=74.
+GET /api/payment/status/pending?page=1&limit=1: 200; totalItems=9.
+GET /api/payment/statistics/overview: 409; success=false;
+code=ACCOUNTING_RECONCILIATION_REQUIRED;
+errors.code=ACCOUNTING_RECONCILIATION_REQUIRED;
+message=Payment [redacted] requires manual accounting reconciliation.
+
+No financial/customer/item/profile mutation, email, provider call or refund was attempted.
+The statistics 409 is an existing-data safety blocker, not proof that a balance was calculated incorrectly.

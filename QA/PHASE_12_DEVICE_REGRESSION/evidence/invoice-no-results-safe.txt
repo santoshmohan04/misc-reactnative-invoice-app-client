@@ -1,0 +1,8 @@
+Invoices [168,109][912,192]
+Search invoices [155,270][889,396]
+Clear search [888,271][1014,397]
+No matching invoices [272,1611][807,1685]
+Try a different search or clear the selected status. [150,1701][930,1815]
+Clear invoice filters [330,1857][750,1983]
+Clear filters [414,1887][666,1952]
+Invoices [247,2192][401,2195]

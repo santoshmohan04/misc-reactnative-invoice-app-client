@@ -5,11 +5,9 @@ export type InvoiceStatusFilter =
   | ''
   | 'draft'
   | 'issued'
-  | 'sent'
   | 'paid'
   | 'void'
-  | 'archived'
-  | 'cancelled';
+  | 'archived';
 
 export interface InvoiceSummary {
   globalTotal?: number;
@@ -22,11 +20,9 @@ export const INVOICE_STATUS_FILTERS: Array<{ label: string; value: InvoiceStatus
   { label: 'All', value: '' },
   { label: 'Draft', value: 'draft' },
   { label: 'Issued', value: 'issued' },
-  { label: 'Sent', value: 'sent' },
   { label: 'Paid', value: 'paid' },
   { label: 'Void', value: 'void' },
   { label: 'Archived', value: 'archived' },
-  { label: 'Cancelled', value: 'cancelled' },
 ];
 
 export const INVOICE_SORT_OPTIONS = [

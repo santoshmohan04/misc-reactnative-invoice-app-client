@@ -34,6 +34,8 @@ describe('invoice list components', () => {
     expect(view.getByLabelText('Paid invoice filter').props.accessibilityState).toEqual({ selected: true });
     await fireEvent.press(view.getByLabelText('Draft invoice filter'));
     expect(onChange).toHaveBeenCalledWith('draft');
+    expect(view.queryByLabelText('Sent invoice filter')).toBeNull();
+    expect(view.queryByLabelText('Cancelled invoice filter')).toBeNull();
   });
 
   test('invoice row renders core fields and fires open, print and download actions', async () => {

@@ -1,6 +1,5 @@
 import React from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
-import { Picker } from '@react-native-picker/picker';
 import { Ionicons } from '@expo/vector-icons';
 import PageHeader from '../../components/MainPageHeader';
 import { Actions } from '../../utils/NavigationService';
@@ -15,6 +14,7 @@ import { InvoiceSearchBar } from '../../features/invoices/components/InvoiceSear
 import { InvoiceStatusFilters } from '../../features/invoices/components/InvoiceStatusFilters';
 import { InvoiceListItem } from '../../features/invoices/components/InvoiceListItem';
 import { InvoiceListSkeleton } from '../../features/invoices/components/InvoiceListSkeleton';
+import { AppSortPicker } from '../../shared/components/AppSortPicker';
 import {
   calculateInvoiceSummary,
   INVOICE_SORT_OPTIONS,
@@ -162,17 +162,13 @@ const Invoices: React.FC = () => {
           backgroundColor: colors.surface,
           padding: 4,
         }}>
-          <Picker
-            accessibilityLabel="Sort invoices by"
-            selectedValue={sortBy}
-            onValueChange={(value) => { setSortBy(String(value)); resetToFirstPage(); }}
-            style={{ flex: 1, height: 48, color: colors.textPrimary }}
-            dropdownIconColor={colors.textSecondary}
-          >
-            {INVOICE_SORT_OPTIONS.map((option) => (
-              <Picker.Item key={option.value} label={option.label} value={option.value} color={colors.textPrimary} />
-            ))}
-          </Picker>
+          <AppSortPicker
+            label="Sort invoices by"
+            testID="sort-label-invoices"
+            value={sortBy}
+            options={INVOICE_SORT_OPTIONS}
+            onChange={(value) => { setSortBy(value); resetToFirstPage(); }}
+          />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Sort ${sortOrder === 'desc' ? 'descending' : 'ascending'}`}
@@ -265,6 +261,7 @@ const Invoices: React.FC = () => {
         </View>
       ) : (
         <FlatList
+          style={{ flex: 1 }}
           data={invoices}
           keyExtractor={(item: Invoice, index) => item._id || item.id || `${item.number}-${index}`}
           onRefresh={refresh}
@@ -289,25 +286,24 @@ const Invoices: React.FC = () => {
           keyboardShouldPersistTaps="handled"
         />
       )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Create invoice"
-        onPress={() => Actions.invoiceForm({ invoice: null })}
-        style={({ pressed }) => ({
-          position: 'absolute',
-          right: spacing.lg,
-          bottom: spacing.lg,
-          width: 56,
-          height: 56,
-          borderRadius: radius.pill,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: colors.primary,
-          opacity: pressed ? 0.82 : 1,
-        })}
-      >
-        <Ionicons name="add" size={30} color={colors.buttonText} />
-      </Pressable>
+      <View testID="invoice-create-footer" style={{ alignItems: 'flex-end', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Create invoice"
+          onPress={() => Actions.invoiceForm({ invoice: null })}
+          style={({ pressed }) => ({
+            width: 56,
+            height: 56,
+            borderRadius: radius.pill,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: colors.primary,
+            opacity: pressed ? 0.82 : 1,
+          })}
+        >
+          <Ionicons name="add" size={30} color={colors.buttonText} />
+        </Pressable>
+      </View>
     </View>
   );
 };

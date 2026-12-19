@@ -4,7 +4,7 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native';
 const mockGoBack = jest.fn();
 const mockUnwrap = jest.fn(() => Promise.resolve({}));
 const mockUpsert = jest.fn(() => ({ unwrap: mockUnwrap }));
-let mockItem: { _id?: string; name: string; price?: number | string; description?: string } | null = null;
+let mockItem: { _id?: string; name: string; price?: number | string; description?: string; taxRateBps?: number } | null = null;
 
 jest.mock('@react-navigation/native', () => ({
   createNavigationContainerRef: () => ({
@@ -78,5 +78,29 @@ describe('ItemForm', () => {
         price: 0,
       });
     });
+  });
+
+  test('exposes tax only for edits and converts a percentage to integer basis points', async () => {
+    mockItem = { _id: 'item-1', name: 'Consulting Hour', price: '125.50', taxRateBps: 750 };
+    const view = await render(<ItemForm />);
+    const tax = view.getByLabelText('Tax rate (%)');
+    expect(tax.props.value).toBe('7.50');
+    await fireEvent.changeText(tax, '7.29');
+    await fireEvent.press(view.getByLabelText('Save Changes'));
+    await waitFor(() => expect(mockUpsert).toHaveBeenCalledWith(expect.objectContaining({ taxRateBps: 729 })));
+  });
+
+  test('rejects invalid and over-100 tax rates and does not send tax for new items', async () => {
+    mockItem = { _id: 'item-1', name: 'Consulting Hour', price: '125.50' };
+    const view = await render(<ItemForm />);
+    const tax = view.getByLabelText('Tax rate (%)');
+    await fireEvent.changeText(tax, '100.01');
+    await fireEvent.press(view.getByLabelText('Save Changes'));
+    expect(await view.findByText('Enter a tax rate between 0 and 100 with up to 2 decimal places.')).toBeTruthy();
+    expect(mockUpsert).not.toHaveBeenCalled();
+    view.unmount();
+    mockItem = null;
+    const create = await render(<ItemForm />);
+    expect(create.queryByLabelText('Tax rate (%)')).toBeNull();
   });
 });

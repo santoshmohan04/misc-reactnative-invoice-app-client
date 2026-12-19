@@ -1,6 +1,5 @@
 import React from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
-import { Picker } from '@react-native-picker/picker';
 import { Ionicons } from '@expo/vector-icons';
 import PageHeader from '../../components/MainPageHeader';
 import { Actions } from '../../utils/NavigationService';
@@ -13,6 +12,7 @@ import { radius, spacing } from '../../theme/tokens';
 import { ItemSearchBar } from '../../features/items/components/ItemSearchBar';
 import { ItemListItem } from '../../features/items/components/ItemListItem';
 import { ItemListSkeleton } from '../../features/items/components/ItemListSkeleton';
+import { AppSortPicker } from '../../shared/components/AppSortPicker';
 import type { Item } from '../../types/domain';
 
 const ITEM_SORT_OPTIONS = [
@@ -144,17 +144,13 @@ const Items: React.FC = () => {
           backgroundColor: colors.surface,
           padding: 4,
         }}>
-          <Picker
-            accessibilityLabel="Sort items by"
-            selectedValue={sortBy}
-            onValueChange={(value) => { setSortBy(String(value)); setPage(1); }}
-            style={{ flex: 1, height: 48, color: colors.textPrimary }}
-            dropdownIconColor={colors.textSecondary}
-          >
-            {ITEM_SORT_OPTIONS.map((option) => (
-              <Picker.Item key={option.value} label={option.label} value={option.value} color={colors.textPrimary} />
-            ))}
-          </Picker>
+          <AppSortPicker
+            label="Sort items by"
+            testID="sort-label-items"
+            value={sortBy}
+            options={ITEM_SORT_OPTIONS}
+            onChange={(value) => { setSortBy(value); setPage(1); }}
+          />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Sort ${sortOrder === 'desc' ? 'descending' : 'ascending'}`}
