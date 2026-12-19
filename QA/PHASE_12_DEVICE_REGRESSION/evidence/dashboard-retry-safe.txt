@@ -1,0 +1,7 @@
+Dashboard [168,109][912,192]
+Total invoices [108,720][363,776]
+Unavailable [107,1545][477,1637]
+Pending payments [597,1454][939,1510]
+Payment statistics could not be loaded. [118,1745][961,1810]
+Retry [482,1867][598,1932]
+Dashboard [8,2192][207,2195]

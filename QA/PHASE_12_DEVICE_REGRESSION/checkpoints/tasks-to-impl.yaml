@@ -1,0 +1,42 @@
+metadata:
+  generated: "2026-12-19"
+  source_tasks: "QA/PHASE_12_DEVICE_REGRESSION/QA_DEFECTS.md"
+  last_updated: "2026-12-19"
+summary:
+  total_tasks: 6
+  completed_tasks: 6
+  in_progress_tasks: 0
+  pending_tasks: 0
+  completion_percentage: 100
+tasks:
+  - task_id: "D-01"
+    description: "Issue draft invoices through supported UI action"
+    status: "completed"
+  - task_id: "D-02"
+    description: "Send using existing payment reference and safe idempotency handling"
+    status: "completed"
+  - task_id: "D-03"
+    description: "Remove unsupported invoice status filters"
+    status: "completed"
+  - task_id: "D-04"
+    description: "Expose update-only catalogue item tax in percentage form"
+    status: "completed"
+  - task_id: "D-05"
+    description: "Prevent native sort-picker label clipping"
+    status: "completed"
+  - task_id: "D-06"
+    description: "Reserve invoice FAB footer space"
+    status: "completed"
+pending_tasks: []
+untracked_changes: []
+traceability_chain:
+  - chain_id: "QA-DEFECTS"
+    requirement: "D-01 through D-06"
+    plan_phase: "QA remediation"
+    tasks: ["D-01", "D-02", "D-03", "D-04", "D-05", "D-06"]
+    status: "complete"
+validation:
+  passed: true
+  errors: []
+  warnings: ["No rebuilt native app was installed on the USB device."]
+  blocking_issues: []

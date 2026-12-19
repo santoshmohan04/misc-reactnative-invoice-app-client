@@ -1,0 +1,6 @@
+Go back [21,88][147,214]
+Profile [147,109][933,192]
+Edit profile [129,1860][951,2002]
+Edit profile [407,1894][673,1968]
+Settings [0,0][0,0]
+Settings [0,0][0,0]

@@ -1,0 +1,119 @@
+batch_id: "QA_DEFECT_REMEDIATION_2026-12-19"
+completed_tasks: ["D-01", "D-02", "D-03", "D-04", "D-05", "D-06"]
+blocked_tasks: []
+upstream_artifacts_consumed:
+  D-01:
+    - artifact: "QA/PHASE_12_DEVICE_REGRESSION/QA_DEFECTS.md#D-01"
+      used_for: "Supported draft-to-issued lifecycle and UI confirmation"
+  D-02:
+    - artifact: "QA/PHASE_12_DEVICE_REGRESSION/QA_DEFECTS.md#D-02"
+      used_for: "Payment-based send contract and idempotency"
+  D-03:
+    - artifact: "QA/PHASE_12_DEVICE_REGRESSION/QA_DEFECTS.md#D-03"
+      used_for: "Supported invoice status filters"
+  D-04:
+    - artifact: "QA/PHASE_12_DEVICE_REGRESSION/QA_DEFECTS.md#D-04"
+      used_for: "Update-only item tax field"
+  D-05:
+    - artifact: "QA/PHASE_12_DEVICE_REGRESSION/QA_DEFECTS.md#D-05"
+      used_for: "Native sort-label clipping"
+  D-06:
+    - artifact: "QA/PHASE_12_DEVICE_REGRESSION/QA_DEFECTS.md#D-06"
+      used_for: "Floating action button overlap"
+evidence_mapping:
+  D-01:
+    - upstream: "QA_DEFECTS.md#D-01"
+      output: "src/pages/invoices/InvoiceDetails.tsx#issueInvoice"
+      evidence: "invoicePhase7Screens.test.tsx confirms issue and refresh"
+  D-02:
+    - upstream: "QA_DEFECTS.md#D-02"
+      output: "src/store/apis/dataApi.ts#sendInvoice"
+      evidence: "dataApiInvalidation.test.cjs verifies payment body and key"
+  D-03:
+    - upstream: "QA_DEFECTS.md#D-03"
+      output: "src/features/invoices/utils/invoiceListUtils.ts#INVOICE_STATUS_FILTERS"
+      evidence: "invoiceListComponents.test.tsx excludes unsupported filters"
+  D-04:
+    - upstream: "QA_DEFECTS.md#D-04"
+      output: "src/pages/form-pages/ItemForm.tsx"
+      evidence: "itemForm.test.tsx verifies update-only percentage conversion"
+  D-05:
+    - upstream: "QA_DEFECTS.md#D-05"
+      output: "src/shared/components/AppSortPicker.tsx"
+      evidence: "listScreenRemediation.test.tsx verifies label and accessibility value"
+  D-06:
+    - upstream: "QA_DEFECTS.md#D-06"
+      output: "src/pages/main/Invoices.tsx#invoice-create-footer"
+      evidence: "listScreenRemediation.test.tsx verifies reserved non-overlay footer"
+files_changed:
+  D-01:
+    - { file: "src/pages/invoices/InvoiceDetails.tsx", change_type: "modified", description: "Confirmed draft issue action and refresh" }
+    - { file: "src/store/apis/dataApi.ts", change_type: "modified", description: "Supported issued status and response typing" }
+  D-02:
+    - { file: "src/pages/invoices/InvoiceDetails.tsx", change_type: "modified", description: "Payment-based send action and missing-reference guidance" }
+    - { file: "src/store/apis/dataApi.ts", change_type: "modified", description: "Send payment field and preserve invoice cache key" }
+    - { file: "src/features/invoices/utils/invoiceUiUtils.ts", change_type: "modified", description: "Payment reference and retry-key helpers" }
+    - { file: "src/types/domain.ts", change_type: "modified", description: "Invoice payment reference shape" }
+  D-03:
+    - { file: "src/features/invoices/utils/invoiceListUtils.ts", change_type: "modified", description: "Remove unsupported filters" }
+  D-04:
+    - { file: "src/pages/form-pages/ItemForm.tsx", change_type: "modified", description: "Update-only percentage tax input" }
+    - { file: "src/features/items/itemUtils.ts", change_type: "modified", description: "Exact tax formatting and parsing" }
+    - { file: "src/types/api.ts", change_type: "modified", description: "Discriminated update-only tax request" }
+  D-05:
+    - { file: "src/shared/components/AppSortPicker.tsx", change_type: "created", description: "Centered selected label over native picker" }
+    - { file: "src/pages/main/Invoices.tsx", change_type: "modified", description: "Use shared picker" }
+    - { file: "src/pages/main/Customers.tsx", change_type: "modified", description: "Use shared picker" }
+    - { file: "src/pages/main/Items.tsx", change_type: "modified", description: "Use shared picker" }
+  D-06:
+    - { file: "src/pages/main/Invoices.tsx", change_type: "modified", description: "Reserve separate footer for create action" }
+traceability:
+  - requirement: "D-01"
+    plan_item: "QA defect remediation"
+    task: "D-01"
+    files: ["src/pages/invoices/InvoiceDetails.tsx", "src/store/apis/dataApi.ts"]
+    status: "completed"
+  - requirement: "D-02"
+    plan_item: "QA defect remediation"
+    task: "D-02"
+    files: ["src/pages/invoices/InvoiceDetails.tsx", "src/store/apis/dataApi.ts"]
+    status: "completed"
+  - requirement: "D-03"
+    plan_item: "QA defect remediation"
+    task: "D-03"
+    files: ["src/features/invoices/utils/invoiceListUtils.ts"]
+    status: "completed"
+  - requirement: "D-04"
+    plan_item: "QA defect remediation"
+    task: "D-04"
+    files: ["src/pages/form-pages/ItemForm.tsx", "src/features/items/itemUtils.ts", "src/types/api.ts"]
+    status: "completed"
+  - requirement: "D-05"
+    plan_item: "QA defect remediation"
+    task: "D-05"
+    files: ["src/shared/components/AppSortPicker.tsx", "src/pages/main/Invoices.tsx", "src/pages/main/Customers.tsx", "src/pages/main/Items.tsx"]
+    status: "completed"
+  - requirement: "D-06"
+    plan_item: "QA defect remediation"
+    task: "D-06"
+    files: ["src/pages/main/Invoices.tsx"]
+    status: "completed"
+protocol_violation: false
+errors: []
+warnings:
+  - "No rebuilt app was installed on the USB device; visual fixes were not device-retested."
+  - "No production mutation, email or payment was performed."
+  - "Expo Android export warned that Sentry organization/project configuration is absent."
+test_results:
+  frontend:
+    command: "npm run test:ci"
+    passed: 211
+    failed: 0
+    skipped: 0
+    failures: []
+  android_bundle:
+    command: "npx expo export --platform android --output-dir <session>/remediation-export"
+    passed: 1
+    failed: 0
+    skipped: 0
+    failures: []

@@ -59,6 +59,14 @@ screens.
 
 Invoice line descriptions are read-only catalogue snapshots, not editable per invoice. New lines use the selected item's current description; saved draft lines retain their captured description, and issued invoices retain their frozen snapshots. Edit the catalogue item before adding a new line to use a different description.
 
+Draft invoices can be issued from Invoice details; issuing freezes the invoice and
+enables manual payment recording. Email sending is available for issued invoices
+with an existing payment record because the backend resolves delivery from that
+payment ID. The app does not create a payment merely to send an email. Invoice
+filters expose only backend-supported statuses: Draft, Issued, Paid, Void and
+Archived. Existing catalogue items can edit tax as a percentage (0–100, up to
+two decimals); the active backend only supports tax on item updates, not creation.
+
 ## Structure
 
 - `src/` — screens, components, features, state, shared logic, and configuration.

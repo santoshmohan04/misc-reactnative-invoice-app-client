@@ -154,12 +154,12 @@ export const dataApi = createApi({
     }),
 
     /** Send invoice by email (POST /invoice/send) */
-    sendInvoice: builder.mutation<unknown, { invoiceId: string; idempotencyKey: string }>({
-      query: ({ invoiceId, idempotencyKey }) => ({
+    sendInvoice: builder.mutation<unknown, { invoiceId: string; paymentId: string; idempotencyKey: string }>({
+      query: ({ paymentId, idempotencyKey }) => ({
         url: API_ENDPOINTS.invoice.send,
         method: 'POST',
         headers: { 'Idempotency-Key': idempotencyKey },
-        body: { invoiceId },
+        body: { payment: paymentId },
       }),
       transformResponse: (response: unknown) => unwrapSuccessPayload(response),
       invalidatesTags: (_result, _error, { invoiceId }) => [
@@ -190,9 +190,13 @@ export const dataApi = createApi({
       query: (id) => API_ENDPOINTS.invoice.delivery(id),
       providesTags: (_result, _error, id) => [{ type: 'InvoiceDelivery', id }],
     }),
-    updateInvoiceStatus: builder.mutation<unknown, { invoiceId: string; status: 'void' | 'archived'; reason?: string }>({
+    updateInvoiceStatus: builder.mutation<{ invoice?: { status?: string } }, { invoiceId: string; status: 'issued' | 'void' | 'archived'; reason?: string }>({
       query: ({ invoiceId, ...body }) => ({ url: API_ENDPOINTS.invoice.status(invoiceId), method: 'PATCH', body }),
-      transformResponse: (response: unknown) => unwrapSuccessPayload(response),
+      transformResponse: (response: unknown) => {
+        const payload = objectValue(unwrapSuccessPayload(response));
+        const invoice = objectValue(payload?.invoice);
+        return { invoice: typeof invoice?.status === 'string' ? { status: invoice.status } : undefined };
+      },
       invalidatesTags: (_result, _error, { invoiceId }) => [{ type: 'Invoice', id: invoiceId }, { type: 'Invoice', id: 'LIST' }],
     }),
 

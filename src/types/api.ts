@@ -128,14 +128,14 @@ export interface CreateItemRequest {
 
 export interface UpdateItemRequest extends CreateItemRequest {
   _id: string;
+  taxRateBps?: number;
 }
 
-export interface UpsertItemRequest {
+export type UpsertItemRequest = {
   name: string;
   price: number;
   description?: string;
-  _id?: string;
-}
+} & ({ _id: string; taxRateBps?: number } | { _id?: never; taxRateBps?: never });
 
 export interface UpsertItemResponse {
   item: Item;

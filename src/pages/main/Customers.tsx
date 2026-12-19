@@ -1,6 +1,5 @@
 import React from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
-import { Picker } from '@react-native-picker/picker';
 import { Ionicons } from '@expo/vector-icons';
 import PageHeader from '../../components/MainPageHeader';
 import { Actions } from '../../utils/NavigationService';
@@ -12,6 +11,7 @@ import { radius, spacing } from '../../theme/tokens';
 import { CustomerSearchBar } from '../../features/customers/components/CustomerSearchBar';
 import { CustomerListItem } from '../../features/customers/components/CustomerListItem';
 import { CustomerListSkeleton } from '../../features/customers/components/CustomerListSkeleton';
+import { AppSortPicker } from '../../shared/components/AppSortPicker';
 import type { Customer } from '../../types/domain';
 
 type CustomerRecord = Customer & { number_invoices?: number; total?: number | string };
@@ -146,17 +146,13 @@ const Customers: React.FC = () => {
           backgroundColor: colors.surface,
           padding: 4,
         }}>
-          <Picker
-            accessibilityLabel="Sort customers by"
-            selectedValue={sortBy}
-            onValueChange={(value) => { setSortBy(String(value)); setPage(1); }}
-            style={{ flex: 1, height: 48, color: colors.textPrimary }}
-            dropdownIconColor={colors.textSecondary}
-          >
-            {CUSTOMER_SORT_OPTIONS.map((option) => (
-              <Picker.Item key={option.value} label={option.label} value={option.value} color={colors.textPrimary} />
-            ))}
-          </Picker>
+          <AppSortPicker
+            label="Sort customers by"
+            testID="sort-label-customers"
+            value={sortBy}
+            options={CUSTOMER_SORT_OPTIONS}
+            onChange={(value) => { setSortBy(value); setPage(1); }}
+          />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Sort ${sortOrder === 'desc' ? 'descending' : 'ascending'}`}

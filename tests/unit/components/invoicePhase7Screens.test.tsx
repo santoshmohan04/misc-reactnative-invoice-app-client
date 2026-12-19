@@ -1,6 +1,6 @@
 import React from 'react';
-import { Text, View } from 'react-native';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { Alert, Text, View } from 'react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 let detailsParams: { invoiceId?: string } = { invoiceId: '507f1f77bcf86cd799439011' };
 let previewParams: { invoiceId?: string } = { invoiceId: '507f1f77bcf86cd799439011' };
@@ -11,6 +11,10 @@ const mockPrint = jest.fn();
 const mockDownload = jest.fn();
 const mockPreviewNavigate = jest.fn();
 const mockEditNavigate = jest.fn();
+const mockStatusUnwrap = jest.fn();
+const mockStatusMutation = jest.fn(() => ({ unwrap: mockStatusUnwrap }));
+const mockSendUnwrap = jest.fn();
+const mockSendMutation = jest.fn(() => ({ unwrap: mockSendUnwrap }));
 
 jest.mock('@react-navigation/native', () => ({
   useRoute: () => ({ params: mockRouteParams }),
@@ -28,6 +32,8 @@ jest.mock('../../../src/components/InnerPageHeader', () => {
 
 jest.mock('../../../src/store/apis/dataApi', () => ({
   useLazyGetInvoiceQuery: () => [mockLazyTrigger],
+  useUpdateInvoiceStatusMutation: () => [mockStatusMutation, { isLoading: false }],
+  useSendInvoiceMutation: () => [mockSendMutation, { isLoading: false }],
   useGetInvoicePaymentsQuery: () => ({
     data: { payments: [], pagination: undefined },
     isLoading: false,
@@ -126,6 +132,10 @@ describe('InvoiceDetails', () => {
     mockDownload.mockReset();
     mockPreviewNavigate.mockReset();
     mockEditNavigate.mockReset();
+    mockStatusUnwrap.mockReset();
+    mockStatusMutation.mockClear();
+    mockSendUnwrap.mockReset();
+    mockSendMutation.mockClear();
   });
 
   test('renders loading, then historical details and PDF navigation', async () => {
@@ -168,6 +178,64 @@ describe('InvoiceDetails', () => {
     expect(await view.findByText('Invoice unavailable')).toBeTruthy();
     await fireEvent.press(view.getByText('Retry'));
     expect(await view.findByText('INV-000123')).toBeTruthy();
+  });
+
+  test('confirms issue, refreshes authoritative detail and exposes manual payment after issuing', async () => {
+    mockInvoiceUnwrap.mockResolvedValueOnce(invoice()).mockResolvedValueOnce(invoice('issued'));
+    mockStatusUnwrap.mockResolvedValueOnce({ invoice: { status: 'issued' } });
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const view = await render(<InvoiceDetails />);
+    expect(await view.findByText('INV-000123')).toBeTruthy();
+    await fireEvent.press(view.getByText('Issue invoice'));
+    expect(mockStatusMutation).not.toHaveBeenCalled();
+    const buttons = alert.mock.calls[0][2];
+    await act(async () => { await buttons?.find((button) => button.text === 'Issue')?.onPress?.(); });
+    await waitFor(() => expect(mockStatusMutation).toHaveBeenCalledWith({
+      invoiceId: '507f1f77bcf86cd799439011', status: 'issued',
+    }));
+    expect(await view.findByText('Record payment')).toBeTruthy();
+    expect(view.queryByText('Issue invoice')).toBeNull();
+    alert.mockRestore();
+  });
+
+  test('shows a missing send payment explicitly', async () => {
+    mockInvoiceUnwrap.mockResolvedValueOnce(invoice('issued'));
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const view = await render(<InvoiceDetails />);
+    expect(await view.findByText('INV-000123')).toBeTruthy();
+    expect(view.getByLabelText('Send invoice').props.accessibilityState.disabled).toBe(true);
+    expect(view.getByText(/A payment record is required/)).toBeTruthy();
+    alert.mockRestore();
+  });
+
+  test('sends the existing payment reference after confirmation', async () => {
+    const withPayment = { ...invoice('issued'), payment: { _id: 'payment-1' } };
+    mockInvoiceUnwrap.mockResolvedValueOnce(withPayment);
+    mockSendUnwrap.mockResolvedValueOnce({ delivery: { status: 'queued' } });
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const available = await render(<InvoiceDetails />);
+    expect(await available.findByText('INV-000123')).toBeTruthy();
+    await fireEvent.press(available.getByLabelText('Send invoice'));
+    const buttons = alert.mock.calls[0][2];
+    await act(async () => { await buttons?.find((button) => button.text === 'Send')?.onPress?.(); });
+    await waitFor(() => expect(mockSendMutation).toHaveBeenCalledWith({
+      invoiceId: '507f1f77bcf86cd799439011', paymentId: 'payment-1', idempotencyKey: expect.any(String),
+    }));
+    alert.mockRestore();
+  });
+
+  test('keeps a failed issue editable and reports the backend error', async () => {
+    mockInvoiceUnwrap.mockResolvedValueOnce(invoice());
+    mockStatusUnwrap.mockRejectedValueOnce({ data: { message: 'Invoice status changed; reload and retry' } });
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const view = await render(<InvoiceDetails />);
+    expect(await view.findByText('INV-000123')).toBeTruthy();
+    await fireEvent.press(view.getByText('Issue invoice'));
+    const buttons = alert.mock.calls[0][2];
+    await act(async () => { await buttons?.find((button) => button.text === 'Issue')?.onPress?.(); });
+    expect(await view.findByText('Invoice status changed; reload and retry')).toBeTruthy();
+    expect(view.getByText('Edit Invoice')).toBeTruthy();
+    alert.mockRestore();
   });
 });
 

@@ -1,11 +1,12 @@
 import React from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRoute, type RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import InnerPageHeader from '../../components/InnerPageHeader';
 import StatusBadge from '../../components/StatusBadge';
 import { AppButton } from '../../shared/components/AppButton';
-import { useLazyGetInvoiceQuery } from '../../store/apis/dataApi';
+import { AppErrorMessage } from '../../shared/components/AppErrorMessage';
+import { useLazyGetInvoiceQuery, useSendInvoiceMutation, useUpdateInvoiceStatusMutation } from '../../store/apis/dataApi';
 import type { RootStackParamList } from '../../types';
 import type { Invoice } from '../../types/domain';
 import { useAppTheme } from '../../theme/ThemeProvider';
@@ -15,6 +16,8 @@ import { presentInvoice } from '../../features/invoices/utils/invoicePresentatio
 import { Actions } from '../../utils/NavigationService';
 import { useInvoiceExport } from '../../features/invoices/hooks/useInvoiceExport';
 import { InvoicePaymentSummary } from '../../features/invoices/components/InvoicePaymentSummary';
+import { invoicePaymentId, invoiceSendKey, retryInvoiceSendWithNewKey } from '../../features/invoices/utils/invoiceUiUtils';
+import { extractErrorMessage } from '../../shared/errors/errorTypes';
 
 type DetailsRoute = RouteProp<RootStackParamList, 'invoiceDetails'>;
 const formatDate = (value: string | number | undefined): string => {
@@ -30,17 +33,26 @@ const InvoiceDetails: React.FC = () => {
   const route = useRoute<DetailsRoute>();
   const { colors } = useAppTheme();
   const [getInvoice] = useLazyGetInvoiceQuery();
+  const [updateStatus, statusResult] = useUpdateInvoiceStatusMutation();
+  const [sendInvoice, sendResult] = useSendInvoiceMutation();
   const { print, downloadPdf } = useInvoiceExport();
   const [attempt, setAttempt] = React.useState(0);
   const [invoice, setInvoice] = React.useState<Invoice | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState(false);
+  const [actionError, setActionError] = React.useState<string | null>(null);
+  const [actionMessage, setActionMessage] = React.useState<string | null>(null);
+  const actionPending = React.useRef(false);
+  const sendOperation = React.useRef<{ invoiceId: string; paymentId: string; key: string } | null>(null);
   const invoiceId = route.params?.invoiceId;
 
   React.useEffect(() => {
     let active = true;
     setLoading(true);
     setError(false);
+    setActionError(null);
+    setActionMessage(null);
+    sendOperation.current = null;
     if (!invoiceId) {
       setLoading(false);
       setError(true);
@@ -60,6 +72,71 @@ const InvoiceDetails: React.FC = () => {
       });
     return () => { active = false; };
   }, [attempt, getInvoice, invoiceId]);
+
+  const issueInvoice = () => {
+    if (!invoiceId || actionPending.current) return;
+    Alert.alert('Issue invoice?', 'Issued invoices cannot be edited. Continue?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Issue', onPress: () => {
+        if (actionPending.current) return;
+        actionPending.current = true;
+        setActionError(null);
+        setActionMessage(null);
+        return (async () => {
+          try {
+            const result = await updateStatus({ invoiceId, status: 'issued' }).unwrap();
+            if (result?.invoice?.status === 'issued') {
+              setInvoice((current) => current ? { ...current, status: 'issued' } : current);
+            }
+            try {
+              const refreshed = await getInvoice(invoiceId, true).unwrap();
+              setInvoice(refreshed);
+            } catch {
+              setActionError('Invoice was issued, but details could not be refreshed. Reopen the invoice to reload.');
+            }
+            setActionMessage('Invoice issued successfully.');
+          } catch (failure) {
+            setActionError(extractErrorMessage(failure));
+          } finally {
+            actionPending.current = false;
+          }
+        })();
+      } },
+    ]);
+  };
+
+  const send = () => {
+    if (!invoice || !invoiceId || actionPending.current) return;
+    const paymentId = invoicePaymentId(invoice);
+    if (!paymentId) {
+      setActionError('A payment record is required to send this invoice by email.');
+      return;
+    }
+    Alert.alert('Send invoice?', 'This will email the invoice to the saved customer.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Send', onPress: () => {
+        if (actionPending.current) return;
+        actionPending.current = true;
+        setActionError(null);
+        setActionMessage(null);
+        if (sendOperation.current?.invoiceId !== invoiceId || sendOperation.current.paymentId !== paymentId) {
+          sendOperation.current = { invoiceId, paymentId, key: invoiceSendKey() };
+        }
+        const operation = sendOperation.current;
+        return (async () => {
+          try {
+            await sendInvoice({ invoiceId, paymentId, idempotencyKey: operation.key }).unwrap();
+            setActionMessage('Invoice email was accepted by the provider.');
+          } catch (failure) {
+            if (retryInvoiceSendWithNewKey(failure)) sendOperation.current = null;
+            setActionError(extractErrorMessage(failure));
+          } finally {
+            actionPending.current = false;
+          }
+        })();
+      } },
+    ]);
+  };
 
   if (loading) {
     return (
@@ -97,6 +174,8 @@ const InvoiceDetails: React.FC = () => {
       : formatMoney(value, presentation.currency, precision);
 
   const editable = !invoice.status || invoice.status === 'draft';
+  const canSend = invoice.status === 'issued';
+  const paymentId = invoicePaymentId(invoice);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -252,6 +331,17 @@ const InvoiceDetails: React.FC = () => {
         ) : null}
 
         <View style={{ gap: spacing.sm }}>
+          <AppErrorMessage message={actionError} />
+          {actionMessage ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: colors.success }}>{actionMessage}</Text> : null}
+          {invoice.status === 'draft' ? (
+            <AppButton title="Issue invoice" onPress={issueInvoice} loading={statusResult.isLoading} />
+          ) : null}
+          {canSend ? (
+            <>
+              <AppButton title="Send invoice" variant="outline" onPress={send} disabled={!paymentId} loading={sendResult.isLoading} />
+              {!paymentId ? <Text style={{ color: colors.textSecondary }}>A payment record is required to send this invoice by email.</Text> : null}
+            </>
+          ) : null}
           <AppButton
             title="Preview PDF"
             onPress={() => Actions.invoicePdfPreview({ invoiceId })}

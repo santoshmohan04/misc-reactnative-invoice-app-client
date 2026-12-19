@@ -2,6 +2,8 @@ import {
   getItemDescription,
   getItemPrice,
   getItemTaxPercent,
+  formatItemTaxPercent,
+  parseItemTaxBps,
 } from '../../src/features/items/itemUtils';
 
 describe('item utilities', () => {
@@ -24,5 +26,13 @@ describe('item utilities', () => {
     expect(getItemDescription({ name: 'A', description: '  Consulting  ' })).toBe('Consulting');
     expect(getItemDescription({ name: 'A', description: '   ' })).toBeUndefined();
     expect(getItemDescription({ name: 'A' })).toBeUndefined();
+  });
+
+  test('formats and parses tax percentages without floating-point basis point loss', () => {
+    expect(formatItemTaxPercent(729)).toBe('7.29');
+    expect(parseItemTaxBps('7.29')).toBe(729);
+    expect(parseItemTaxBps('100')).toBe(10000);
+    expect(parseItemTaxBps('')).toBe(0);
+    for (const value of ['-1', '100.01', '1.001', 'abc']) expect(parseItemTaxBps(value)).toBeUndefined();
   });
 });

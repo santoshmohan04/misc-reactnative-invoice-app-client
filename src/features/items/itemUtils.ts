@@ -16,6 +16,20 @@ export const getItemTaxPercent = (item: Item): number | undefined => {
   return item.taxRateBps / 100;
 };
 
+export const formatItemTaxPercent = (basisPoints?: number): string =>
+  Number.isInteger(basisPoints) && basisPoints !== undefined && basisPoints >= 0 && basisPoints <= 10000
+    ? (basisPoints / 100).toFixed(2)
+    : '0.00';
+
+export const parseItemTaxBps = (value: string): number | undefined => {
+  const text = value.trim();
+  if (!text) return 0;
+  if (!/^\d{1,3}(?:\.\d{1,2})?$/.test(text)) return undefined;
+  const [whole, fraction = ''] = text.split('.');
+  const basisPoints = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  return basisPoints <= 10000 ? basisPoints : undefined;
+};
+
 export const getItemDescription = (item: Item): string | undefined => {
   const description = item.description?.trim();
   return description || undefined;

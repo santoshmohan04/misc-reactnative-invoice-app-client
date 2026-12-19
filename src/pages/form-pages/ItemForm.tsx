@@ -14,11 +14,14 @@ import { AppButton } from '../../shared/components/AppButton';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { spacing } from '../../theme/tokens';
 import type { Item, RootStackParamList } from '../../types';
+import type { UpsertItemRequest } from '../../types/api';
+import { formatItemTaxPercent, parseItemTaxBps } from '../../features/items/itemUtils';
 
 type ItemFormValues = {
   name: string;
   price: string;
   description: string;
+  tax: string;
 };
 
 type ItemRoute = RouteProp<RootStackParamList, 'itemForm'>;
@@ -40,6 +43,7 @@ const ItemForm: React.FC = () => {
       name: item?.name ?? '',
       price: item?.price != null ? String(item.price) : '',
       description: item?.description ?? '',
+      tax: item?.taxRateBps !== undefined ? formatItemTaxPercent(item.taxRateBps) : '',
     },
   });
 
@@ -62,12 +66,16 @@ const ItemForm: React.FC = () => {
 
     try {
       const description = values.description.trim();
-      await upsertItem({
+      const fields = {
         name: values.name.trim(),
         price,
         ...(description ? { description } : {}),
-        ...(item?._id ? { _id: item._id } : {}),
-      }).unwrap();
+      };
+      const taxRateBps = parseItemTaxBps(values.tax);
+      const request: UpsertItemRequest = item?._id
+        ? { ...fields, _id: item._id, ...(taxRateBps !== undefined && (values.tax.trim() || item.taxRateBps !== undefined) ? { taxRateBps } : {}) }
+        : fields;
+      await upsertItem(request).unwrap();
       savedRef.current = true;
       showSuccessToast('Item successfully saved.');
       navigation.goBack();
@@ -159,6 +167,24 @@ const ItemForm: React.FC = () => {
               />
             )}
           />
+          {item?._id ? (
+            <Controller
+              control={control}
+              name="tax"
+              rules={{ validate: (value) => parseItemTaxBps(value) !== undefined || 'Enter a tax rate between 0 and 100 with up to 2 decimal places.' }}
+              render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
+                <AppTextInput
+                  label="Tax rate (%)"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="0.00"
+                  keyboardType="decimal-pad"
+                  error={error?.message}
+                />
+              )}
+            />
+          ) : null}
           {currencyCode !== 'USD' ? (
             <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: -spacing.xs, marginBottom: spacing.md }}>
               Prices are entered in {currencyCode}.

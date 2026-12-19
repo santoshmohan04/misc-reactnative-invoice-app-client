@@ -1,0 +1,117 @@
+QA command evidence (2026-12-19 IST)
+Sensitive values, account data, tokens and correlation IDs omitted.
+
+Frontend commands (working directory: D:\Misc Projects\misc-reactnative-invoice-app-client)
+
+> npm run typecheck
+> tsc --noEmit
+Exit 0.
+
+> npm run test:ci
+> npm run typecheck && npm run test:coverage -- --ci && npm run test:node
+> tsc --noEmit
+> jest --coverage --ci
+Warning: A worker process has failed to exit gracefully and has been force exited. This is likely caused by tests leaking due to improper teardown. Try running with --detectOpenHandles to find leaks. Active timers can also cause this, ensure that .unref() was called on them.
+Test Suites: 26 passed, 26 total
+Tests:       133 passed, 133 total
+Snapshots:   0 total
+Time:        85.356 s
+> node --test __tests__/*.test.cjs
+# tests 64
+# pass 64
+# fail 0
+# skipped 0
+# duration_ms 5482.5701
+Exit 0.
+
+> npm run e2e:maestro
+> maestro test .maestro/01_invoices_search_filter.yaml .maestro/02_customers_items.yaml .maestro/03_forms_validation_profile.yaml
+'maestro' is not recognized as an internal or external command, operable program or batch file.
+Exit 1. No test was executed. Maestro was also not found in the usual user bin.
+
+> npx expo export --platform android --output-dir <session>/qa-export
+Warning: [@sentry/react-native/expo] Missing config for organization, project. Environment variables will be used as a fallback during the build.
+Android Bundled 81915ms node_modules\expo\AppEntry.js (2784 modules)
+android bundles (1): _expo/static/js/android/AppEntry-22ebec8dde2497491cf4a9890692ff7d.hbc (8.6MB)
+Exit 0. Output outside the repository; not an APK or signing verification.
+
+> git diff --check
+Exit 0; QA files untracked, so tracked diff only.
+
+Backend commands (working directory: D:\Misc Projects\misc-njs-invoice-app-backend)
+
+> npm test -- --runTestsByPath tests/payment.test.js tests/qaPaymentStandalone.test.js tests/paymentRefundIntegrity.test.js tests/paymentWebhookSignature.test.js
+PASS tests/paymentRefundIntegrity.test.js
+PASS tests/payment.test.js
+PASS tests/paymentWebhookSignature.test.js
+Test Suites: 1 skipped, 3 passed, 3 of 4 total
+Tests:       1 skipped, 13 passed, 14 total
+Snapshots:   0 total
+Time:        6.698 s
+Exit 0. Standalone suite is opt-in (QA_INTERNAL=1); no MongoDB was running on 127.0.0.1:27017.
+Warnings: dotenv injected-variable count (no values recorded); Winston no-transports warnings in mocked tests.
+
+> node -e "... invoiceValidations.listQuerySchema.validate({status:s}) ..."
+draft: accepted
+issued: accepted
+sent: "status" must be one of [draft, issued, paid, void, archived]
+paid: accepted
+void: accepted
+archived: accepted
+cancelled: "status" must be one of [draft, issued, paid, void, archived]
+
+> node -e "... invoiceValidations.sendSchema.validate(body) ..."
+invoiceId: "payment" is required
+payment: accepted
+These probes executed the active backend validation in-process. No HTTP mutation, email or provider operation.
+
+Anonymous production HTTP (read-only)
+
+> curl.exe -sS --connect-timeout 8 --max-time 15 -w '\nHTTP:%{http_code}' https://miscnodeapis.misctechapps.org/health?format=json
+HTTP:200
+success:true; message:"Server is healthy"; environment:"production"; version:"1.0.0"
+
+> curl.exe -sS --connect-timeout 8 --max-time 15 -w '\nHTTP:%{http_code}' https://miscnodeapis.misctechapps.org/api/invoice/all
+HTTP:401
+success:false; code:"AUTHENTICATION_REQUIRED"; message:"Access denied. No token provided."; statusCode:401
+
+> curl.exe -sS --connect-timeout 8 --max-time 15 -w '\nHTTP:%{http_code}' https://miscnodeapis.misctechapps.org/api/payment/all
+HTTP:401
+success:false; code:"AUTHENTICATION_REQUIRED"; message:"Access denied. No token provided."; statusCode:401
+
+Android commands
+
+> adb devices -l
+RZ8R30NP83J  device product:a31xx model:SM_A315F device:a31 transport_id:1
+Initial attempt was unauthorized; phone prompt was accepted before execution.
+
+> adb shell getprop ro.product.model; adb shell getprop ro.build.version.release; adb shell getprop ro.build.version.sdk; adb shell wm size; adb shell df -h /data
+SM-A315F
+12
+31
+Physical size: 1080x2400
+/dev/block/mmcblk0p52 108G 37G 71G 35% /data/user/0
+
+> adb shell dumpsys package com.invoiceappclient
+versionCode=1 minSdk=24 targetSdk=36
+versionName=1.0.0
+firstInstallTime=2026-12-11 17:22:03
+lastUpdateTime=2026-12-15 15:47:56
+flags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ALLOW_BACKUP ]
+installerPackageName=com.google.android.packageinstaller
+
+> adb shell am start -W -n com.invoiceappclient/.MainActivity
+Initial: Status ok; LaunchState COLD; TotalTime 1577; WaitTime 1583.
+Warm: Status ok; LaunchState HOT; TotalTime 95; WaitTime 99.
+After force-stop: Status ok; LaunchState COLD; TotalTime 1611; WaitTime 1617.
+
+> adb reverse --list; adb forward --list; Test-NetConnection 127.0.0.1 -Port 8081 -InformationLevel Quiet
+No reverse/forward mappings; 8081 False.
+
+> adb shell settings get system font_scale; adb shell settings get secure enabled_accessibility_services
+1.3
+com.openai.chatgpt/com.openai.feature.conversations.screencontext.ConversationScreenAccessibilityService
+No TalkBack package found when filtering installed packages for talkback/samsung.accessibility.
+
+> adb shell logcat -d -b crash -t 20
+No com.invoiceappclient fatal/ANR output in sampled window. A prior unrelated process crash was not attributed to the app.
